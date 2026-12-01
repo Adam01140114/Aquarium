@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Species gallery (dev)</title>
+<style>
+  body { margin: 0; background: #0a3550; font: 12px system-ui, sans-serif; color: #dfeaf0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px; padding: 8px; }
+  figure { margin: 0; background: radial-gradient(ellipse at 50% 40%, #1f8fb5, #0a3d62 70%); border-radius: 8px; padding-bottom: 4px; }
+  canvas { width: 100%; height: 130px; display: block; }
+  figcaption { padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h2 { margin: 12px 10px 0; font-weight: 500; }
+</style>
+</head>
+<body>
+<div id="out"></div>
+<script type="module">
+  // Dev tool: every species drawn side by side, for checking the look of new data.
+  // Open /tools/gallery.html?shelf=reef (or freshwater, ocean, jelly) to see one shelf.
+  import { allSpecies, SHELVES } from '../src/species/index.js';
+  import { drawThumb } from '../src/render/index.js';
+  const only = new URLSearchParams(location.search).get('shelf');
+  const out = document.getElementById('out');
+  for (const shelf of SHELVES) {
+    if (only && only !== shelf.id) continue;
+    out.insertAdjacentHTML('beforeend', `<h2>${shelf.label}</h2>`);
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    out.append(grid);
+    for (const sp of allSpecies().filter((s) => s.group === shelf.id)) {
+      const fig = document.createElement('figure');
+      const c = document.createElement('canvas');
+      c.width = 440; c.height = 260;
+      fig.append(c);
+      fig.insertAdjacentHTML('beforeend', `<figcaption>${sp.name}</figcaption>`);
+      grid.append(fig);
+      try { drawThumb(c, sp, { pad: 0.06 }); } catch (e) { fig.insertAdjacentHTML('beforeend', `<figcaption style="color:#f88">${e.message}</figcaption>`); console.error(sp.id, e); }
+    }
+  }
+</script>
+</body>
+</html>

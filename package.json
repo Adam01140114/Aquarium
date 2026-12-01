@@ -1,0 +1,9 @@
+{
+  "name": "aquarium",
+  "private": true,
+  "type": "module",
+  "description": "A living, customizable aquarium for a big screen. Plain HTML/JS, no build step.",
+  "scripts": {
+    "check": "node tools/check-species.mjs"
+  }
+}
