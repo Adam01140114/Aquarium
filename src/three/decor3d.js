@@ -17,7 +17,7 @@ let leafTex = null, bladeTex = null;
 const col3 = (hex) => new THREE.Color(hex);
 
 /** Non-indexed geometry with a uniform vertex colour, ready to merge. */
-function prep(geo, color) {
+export function prep(geo, color) {
   const g = geo.index ? geo.toNonIndexed() : geo;
   if (!g.attributes.normal) g.computeVertexNormals();
   if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
@@ -30,15 +30,15 @@ function prep(geo, color) {
 }
 
 /** Stems, floats and other solid parts on a leaf-textured mesh sample the opaque centre of the leaf. */
-function solidUV(g) { const uv = g.attributes.uv; if (uv) for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.5); return g; }
+export function solidUV(g) { const uv = g.attributes.uv; if (uv) for (let i = 0; i < uv.count; i++) uv.setXY(i, 0.5, 0.5); return g; }
 
-function merge(list) {
+export function merge(list) {
   const geos = list.map((g) => { for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv', 'color'].includes(k)) g.deleteAttribute(k); return g; });
   return mergeGeometries(geos, false);
 }
 
 /** Smooth blob sculpted with noise, flattened where it meets the sand. */
-function blob(rx, ry, rz, noise, { rough = 0.22, freq = 1.6, ridge = 0, detail = 4, seed = 0 } = {}) {
+export function blob(rx, ry, rz, noise, { rough = 0.22, freq = 1.6, ridge = 0, detail = 4, seed = 0 } = {}) {
   let g = new THREE.IcosahedronGeometry(1, detail);
   g.deleteAttribute('normal'); g.deleteAttribute('uv');
   g = mergeVertices(g);
@@ -58,7 +58,7 @@ function blob(rx, ry, rz, noise, { rough = 0.22, freq = 1.6, ridge = 0, detail =
   return g;
 }
 
-function colorize(g, fn) {
+export function colorize(g, fn) {
   const p = g.attributes.position, nrm = g.attributes.normal, n = p.count;
   const arr = new Float32Array(n * 3), c = new THREE.Color();
   for (let i = 0; i < n; i++) {
@@ -69,7 +69,7 @@ function colorize(g, fn) {
   return g;
 }
 
-function stdMat(opts = {}, fx = {}) {
+export function stdMat(opts = {}, fx = {}) {
   return enhance(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, metalness: 0, ...opts }), { caustics: true, ...fx });
 }
 
@@ -82,7 +82,7 @@ export const BUILD = {
     const lumps = 1 + Math.floor(r() * 3);
     for (let i = 0; i < lumps; i++) {
       const s = lumps > 1 ? 0.55 + r() * 0.35 : 1;
-      const g = blob(w / 2 * s, h * (lumps > 1 ? 0.6 + r() * 0.35 : 0.9), w / 2 * 0.8 * s, N, { rough: 0.16, freq: 1.2, ridge: 0.18, seed: r() * 50, detail: it.lod ?? 4 });
+      const g = blob(w / 2 * s, h * (lumps > 1 ? 0.6 + r() * 0.35 : 0.9), w / 2 * 0.8 * s, N, { rough: 0.16, freq: 1.2, ridge: 0.18, seed: r() * 50, detail: it.lod ? it.lod - 1 : 4 });
       g.translate((r() - 0.5) * w * 0.4 * (lumps > 1 ? 1 : 0), 0, (r() - 0.5) * w * 0.25);
       colorize(g, (c, x, y, z, ny, d) => {
         c.copy(base).lerp(d < 0 ? dark : light, Math.min(1, Math.abs(d) * 1.6));
@@ -102,7 +102,7 @@ export const BUILD = {
     for (let i = 0; i < lumps; i++) {
       const s = 0.4 + r() * 0.45;
       const tall = i === 0 ? 1 : 0.45 + r() * 0.4;
-      const g = blob(w / 2 * s, h * tall * 0.85, w / 2 * 0.75 * s, N, { rough: 0.2, freq: 1.9, ridge: 0.08, seed: r() * 50, detail: it.lod ?? 4 });
+      const g = blob(w / 2 * s, h * tall * 0.85, w / 2 * 0.75 * s, N, { rough: 0.2, freq: 1.9, ridge: 0.08, seed: r() * 50, detail: it.lod ? it.lod - 1 : 4 });
       g.translate((r() - 0.5) * w * 0.65, 0, (r() - 0.5) * w * 0.4);
       const cor = col3(CORALLINE[Math.floor(r() * CORALLINE.length)]);
       const pol = col3(POLYPS[Math.floor(r() * POLYPS.length)]);
@@ -290,7 +290,7 @@ export const BUILD = {
     parts.push(prep(col, shade(color, -0.3)));
     const tip = color === '#d9a46e' ? '#f07aa3' : color === '#86d86a' ? '#d9ff9a' : shade(color, 0.45);
     const up = new THREE.Vector3(0, 1, 0);
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < (it.lod ? 50 : 90); i++) {
       const a = r() * TAU, rr = Math.sqrt(r()) * w * 0.38;
       const len = h * (0.45 + r() * 0.4);
       const dir = new THREE.Vector3(Math.cos(a) * (rr / w) * 1.6, 1, Math.sin(a) * (rr / w) * 1.6).normalize();
@@ -301,7 +301,7 @@ export const BUILD = {
       const tc = shade(color, (r() - 0.5) * 0.25);
       colorize(g, (c, x, y) => c.set(tc).lerp(col3(tip), clamp((y - h * 0.3) / len, 0, 1) * 0.6));
       parts.push(prep(g));
-      const s = new THREE.SphereGeometry(h * 0.052, 8, 6);
+      const s = new THREE.SphereGeometry(h * 0.052, it.lod ? 6 : 8, it.lod ? 4 : 6);
       const e = dir.clone().multiplyScalar(len);
       s.translate(Math.cos(a) * rr + e.x, h * 0.3 + e.y, Math.sin(a) * rr + e.z);
       parts.push(prep(s, tip));

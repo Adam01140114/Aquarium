@@ -8,6 +8,9 @@
 
 import * as THREE from 'three';
 import { BUILD, noiseFor } from './decor3d.js';
+import { CORALS, CORAL_SIZES, CORAL_PALETTES } from './corals.js';
+
+const MODELS = { ...BUILD, ...CORALS };
 import { DECOR } from '../decor.js';
 import { makeNoise } from './noise.js';
 import { rng, clamp, smoothstep, lerp, TAU } from '../util.js';
@@ -65,23 +68,23 @@ const VIVID = {
 };
 
 /** Base size of one decor model (metres) before per-instance scaling. */
-function baseSize(type) { const T = DECOR[type]; return { h: 1, w: T.w }; }
+function baseSize(type) { return { h: 1, w: CORAL_SIZES[type] ?? DECOR[type].w }; }
 
 /** Builds `n` colour/shape variants of a decor type, each a { geometry, material } pair. */
 function variants(type, n, seed, palette) {
   const out = [];
-  const cols = palette || VIVID[type] || DECOR[type].palette;
+  const cols = palette || CORAL_PALETTES[type] || VIVID[type] || DECOR[type].palette;
   for (let i = 0; i < n; i++) {
     const s = (seed * 31 + i * 977) >>> 0;
     const it = { id: `${type}-${i}`, type, seed: s, lod: 3 };
     const { h, w } = baseSize(type);
-    const built = BUILD[type](it, w, h, cols[i % cols.length], rng(s), noiseFor(s));
+    const built = MODELS[type](it, w, h, cols[i % cols.length], rng(s), noiseFor(s));
     out.push({ geometry: built.object.geometry, material: built.object.material, built });
   }
   return out;
 }
 
-const CHUNK = 48;
+const CHUNK = 64;
 
 /**
  * Scatters decor over the world and returns { group, rocks, hosts, perches, corals }.
@@ -104,20 +107,28 @@ export function buildWorld(type, seed, ground, mask, density = 1) {
       fn(x, z);
     }
   };
-  const V = 4; // variants per type
+  const V = 3; // variants per type
   const pick = () => Math.floor(r() * V);
   const d = clamp(density, 0.2, 2);
 
   if (type === 'reef') {
+    // a realistic mix: stony corals dominate, with soft corals, sponges, fans and the odd anemone
+    const MIX = [
+      ['branchcoral', 0.16, 0.8, 0.9, -0.05], ['elkhorn', 0.06, 0.7, 0.8, -0.05], ['tablecoral', 0.09, 0.7, 0.7, -0.1],
+      ['braincoral', 0.12, 0.5, 0.8, -0.2], ['pillarcoral', 0.05, 0.8, 1, -0.05], ['platecoral', 0.08, 0.5, 0.5, -0.05],
+      ['bubblecoral', 0.04, 0.3, 0.25, -0.05], ['softcoral', 0.1, 0.6, 0.6, -0.1], ['tubesponge', 0.07, 0.6, 0.7, -0.1],
+      ['barrelsponge', 0.04, 0.8, 0.9, -0.1], ['seawhip', 0.06, 0.8, 0.8, -0.05], ['seafan', 0.07, 1, 1.2, -0.1],
+      ['anemone', 0.03, 0.7, 0.5, -0.05], ['zoanthids', 0.03, 0.25, 0.15, -0.01],
+    ];
+    const total = MIX.reduce((a, m) => a + m[1], 0);
     const coral = (cx, cy, cz, big = 1) => {
-      const roll = r();
-      if (roll < 0.3) put('branchcoral', pick(), cx, cy - 0.05, cz, (0.8 + r() * 0.9) * big);
-      else if (roll < 0.43) put('tablecoral', pick(), cx, cy - 0.1, cz, (0.8 + r() * 0.8) * big);
-      else if (roll < 0.57) put('braincoral', pick(), cx, cy - 0.2, cz, (0.6 + r() * 0.8) * big);
-      else if (roll < 0.7) put('softcoral', pick(), cx, cy - 0.1, cz, (0.6 + r() * 0.6) * big);
-      else if (roll < 0.83) put('tubesponge', pick(), cx, cy - 0.1, cz, (0.6 + r() * 0.7) * big);
-      else if (roll < 0.94) { put('seafan', pick(), cx, cy - 0.1, cz, (1 + r() * 1.2) * big); out.perches.push({ x: cx, y: cy + 0.7, z: cz }); }
-      else { put('anemone', Math.floor(r() * 3), cx, cy - 0.05, cz, 0.7 + r() * 0.5); out.hosts.push({ x: cx, y: cy + 0.45, z: cz }); }
+      let roll = r() * total, m = MIX[0];
+      for (const it of MIX) { if ((roll -= it[1]) <= 0) { m = it; break; } }
+      const [t, , s0, sv, dy] = m;
+      const sc = (s0 + r() * sv) * (t === 'anemone' || t === 'zoanthids' ? 1 : big);
+      put(t, t === 'anemone' ? Math.floor(r() * 3) : pick(), cx, cy + dy, cz, sc);
+      if (t === 'anemone') out.hosts.push({ x: cx, y: cy + 0.45, z: cz });
+      if (t === 'seafan' || t === 'seawhip') out.perches.push({ x: cx, y: cy + 0.7, z: cz });
     };
     // coral heads, crowned with gardens
     scatter(4.6 / Math.sqrt(d), (x, z) => {
@@ -132,6 +143,12 @@ export function buildWorld(type, seed, ground, mask, density = 1) {
         const ang = r() * TAU, rr = Math.sqrt(r()) * s * 0.55;
         coral(x + Math.cos(ang) * rr, y + s * (0.5 + r() * 0.3), z + Math.sin(ang) * rr);
       }
+      // encrusting colour on the rock itself: zoanthid carpets and the occasional giant clam
+      for (let i = 0; i < 1 + Math.floor(r() * 3); i++) {
+        const ang = r() * TAU, rr = s * (0.3 + r() * 0.35);
+        put('zoanthids', pick(), x + Math.cos(ang) * rr, y + s * (0.35 + r() * 0.35), z + Math.sin(ang) * rr, 0.2 + r() * 0.2, ang);
+      }
+      if (r() < 0.12) put('giantclam', pick(), x + (r() - 0.5) * s, y + s * 0.55, z + (r() - 0.5) * s, 0.25 + r() * 0.2);
     });
     // coral gardens carpeting the ground between heads
     scatter(2.2 / Math.sqrt(d), (x, z) => {
@@ -213,6 +230,7 @@ export function buildWorld(type, seed, ground, mask, density = 1) {
     }
     for (const items of chunks.values()) {
       const im = new THREE.InstancedMesh(vr.geometry, vr.material, items.length);
+      im.name = t;
       items.forEach((it, i) => {
         q.setFromAxisAngle(up, it.rot);
         m4.compose(p.set(it.x, it.y, it.z), q, sc.setScalar(it.s));

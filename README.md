@@ -2,7 +2,7 @@
 
 A living, open 3D underwater world for a big screen, built with [Three.js](https://threejs.org).
 Put it full screen on a TV and it runs on its own: a slow, cinematic glide over a vast,
-colourful coral reef — thousands of corals, sponges, sea fans and anemones, 171 real species,
+colourful coral reef — thousands of corals, sponges, sea fans and anemones, 260 real species,
 schools and bait balls, sharks cruising past, and exhibit placards that introduce the animals.
 Switch worlds any time: coral reef (with a reef wall dropping into the deep blue), kelp forest,
 river, or open ocean.
@@ -45,7 +45,8 @@ need a CDN. Serve the folder with any static server (or GitHub Pages) and open `
 | `src/three/creatures.js` | Wraps those skins onto 3D bodies: lofted fish, flapping rays, undulating eels, pulsing jellies |
 | `src/three/sim3d.js` | Behaviour: schooling, bait balls, cruising, gliding, lurking, burrowing, perching, pulsing, player steering |
 | `src/three/worldgen.js` | Open worlds: seabed terrain and thousands of corals/plants placed with instancing |
-| `src/three/decor3d.js` | The sculpted rock, coral, plant and kelp models the worlds are built from |
+| `src/three/corals.js` | Realistic coral, sponge and clam models with procedural surface textures (corallites, brain-coral valleys, polyps, pores) |
+| `src/three/decor3d.js` | Rock, plant and kelp models (and shared geometry helpers) |
 | `src/three/engine.js` | Scene, light, caustics, fog, bloom and the camera (reef glide, ride, chase) |
 | `src/three/shaders.js` | Caustics, swim-bend and sway shader add-ons for Three's standard material |
 | `src/themes.js` | Lighting themes (reef daylight, actinic, blackwater, kelp, moonlight, jelly gallery…) |
@@ -56,7 +57,7 @@ need a CDN. Serve the folder with any static server (or GitHub Pages) and open `
 
 - **A new animal:** add an object to a species pack — it shows up in the catalog, gets a 3D body,
   and swims with its behaviour. Check it with `node tools/check-species.mjs` and eyeball it in
-  `tools/gallery.html`.
+  `tools/gallery.html`. Coral models can be inspected in `tools/corals.html`.
 - **A new body form** (octopus, turtle…): add a painter in `src/render/`, register it in
   `src/render/index.js`, and give it a 3D builder in `src/three/creatures.js`.
 - **A new decor piece:** add it to `DECOR` in `src/decor.js` and a builder in `src/three/decor3d.js`.

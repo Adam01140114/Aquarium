@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Coral showcase (dev)</title>
+<style>html, body { margin: 0; height: 100%; background: #0a3550; overflow: hidden; } canvas { display: block; } #lbl { position: fixed; left: 8px; top: 6px; color: #dfeaf0; font: 12px system-ui; }</style>
+<script type="importmap">{ "imports": { "three": "../vendor/three/three.module.js", "three/addons/": "../vendor/three/" } }</script>
+</head>
+<body>
+<div id="lbl"></div>
+<script type="module">
+  // Dev tool: every coral model in a row, under reef lighting. ?types=branchcoral,elkhorn&dist=6
+  import * as THREE from 'three';
+  import { CORALS, CORAL_SIZES, CORAL_PALETTES } from '../src/three/corals.js';
+  import { BUILD, noiseFor } from '../src/three/decor3d.js';
+  import { shared } from '../src/three/shaders.js';
+  import { causticTexture } from '../src/three/textures.js';
+  import { rng } from '../src/util.js';
+  const q = new URLSearchParams(location.search);
+  const types = (q.get('types') || Object.keys(CORALS).join(',')).split(',');
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  document.body.append(renderer.domElement);
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color('#1d7fae');
+  scene.fog = new THREE.FogExp2('#1d7fae', 0.025);
+  shared.uCausticTex.value = causticTexture();
+  shared.uCaus.value.set(0.5, 3, 0.4, 12);
+  scene.add(new THREE.HemisphereLight(0xcdeeff, 0x4a3a28, 1.2));
+  const sun = new THREE.DirectionalLight(0xfff6e0, 2.4); sun.position.set(4, 12, 6); scene.add(sun);
+  const sand = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshStandardMaterial({ color: '#e8dcc0', roughness: 1 }));
+  sand.rotation.x = -Math.PI / 2; scene.add(sand);
+  const gap = 3.4;
+  types.forEach((t, i) => {
+    const w = CORAL_SIZES[t] ?? 1, pal = CORAL_PALETTES[t] || ['#c8a070'];
+    const it = { id: t, type: t, seed: 1234 + i * 77, lod: 3 };
+    const built = (CORALS[t] || BUILD[t])(it, w, 1, pal[i % pal.length], rng(it.seed), noiseFor(it.seed));
+    const o = built.object;
+    const x = (i - (types.length - 1) / 2) * gap, z = 0;
+    o.position.set(x, 0, z);
+    o.scale.setScalar(1.4);
+    scene.add(o);
+  });
+  document.getElementById('lbl').textContent = types.join(' · ');
+  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.05, 200);
+  const dist = +(q.get('dist') || types.length * gap * 0.62);
+  camera.position.set(0, dist * 0.32, dist);
+  camera.lookAt(0, 0.7, 0);
+  renderer.render(scene, camera);
+  window.__render = () => renderer.render(scene, camera);
+</script>
+</body>
+</html>
