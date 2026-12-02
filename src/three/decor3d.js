@@ -75,14 +75,14 @@ function stdMat(opts = {}, fx = {}) {
 
 // ── builders: each returns { object, kind?, top? } with the base at y = 0 ─────
 
-const BUILD = {
+export const BUILD = {
   rock(it, w, h, color, r, N) {
     const base = col3(color), dark = col3(shade(color, -0.45)), light = col3(shade(color, 0.3));
     const parts = [];
     const lumps = 1 + Math.floor(r() * 3);
     for (let i = 0; i < lumps; i++) {
       const s = lumps > 1 ? 0.55 + r() * 0.35 : 1;
-      const g = blob(w / 2 * s, h * (lumps > 1 ? 0.6 + r() * 0.35 : 0.9), w / 2 * 0.8 * s, N, { rough: 0.16, freq: 1.2, ridge: 0.18, seed: r() * 50 });
+      const g = blob(w / 2 * s, h * (lumps > 1 ? 0.6 + r() * 0.35 : 0.9), w / 2 * 0.8 * s, N, { rough: 0.16, freq: 1.2, ridge: 0.18, seed: r() * 50, detail: it.lod ?? 4 });
       g.translate((r() - 0.5) * w * 0.4 * (lumps > 1 ? 1 : 0), 0, (r() - 0.5) * w * 0.25);
       colorize(g, (c, x, y, z, ny, d) => {
         c.copy(base).lerp(d < 0 ? dark : light, Math.min(1, Math.abs(d) * 1.6));
@@ -102,7 +102,7 @@ const BUILD = {
     for (let i = 0; i < lumps; i++) {
       const s = 0.4 + r() * 0.45;
       const tall = i === 0 ? 1 : 0.45 + r() * 0.4;
-      const g = blob(w / 2 * s, h * tall * 0.85, w / 2 * 0.75 * s, N, { rough: 0.2, freq: 1.9, ridge: 0.08, seed: r() * 50, detail: 4 });
+      const g = blob(w / 2 * s, h * tall * 0.85, w / 2 * 0.75 * s, N, { rough: 0.2, freq: 1.9, ridge: 0.08, seed: r() * 50, detail: it.lod ?? 4 });
       g.translate((r() - 0.5) * w * 0.65, 0, (r() - 0.5) * w * 0.4);
       const cor = col3(CORALLINE[Math.floor(r() * CORALLINE.length)]);
       const pol = col3(POLYPS[Math.floor(r() * POLYPS.length)]);
@@ -204,13 +204,13 @@ const BUILD = {
     const trunks = 3 + Math.floor(r() * 3);
     for (let i = 0; i < trunks; i++) {
       const a = r() * TAU;
-      grow(new THREE.Vector3(Math.cos(a) * w * 0.15, 0, Math.sin(a) * w * 0.15), new THREE.Vector3(Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5).normalize(), h * 0.3, h * 0.045, 3);
+      grow(new THREE.Vector3(Math.cos(a) * w * 0.15, 0, Math.sin(a) * w * 0.15), new THREE.Vector3(Math.cos(a) * 0.5, 1, Math.sin(a) * 0.5).normalize(), h * 0.3, h * 0.055, it.lod ? 4 : 3);
     }
     return { object: new THREE.Mesh(merge(parts), stdMat({ roughness: 0.7 })), coral: true };
   },
 
   braincoral(it, w, h, color, r, N) {
-    const g = blob(w / 2, h, w / 2 * 0.9, N, { rough: 0.04, freq: 1, detail: 5, seed: r() * 30 });
+    const g = blob(w / 2, h, w / 2 * 0.9, N, { rough: 0.04, freq: 1, detail: it.lod ? it.lod + 1 : 5, seed: r() * 30 });
     const p = g.attributes.position;
     const valleyC = col3(shade(color, -0.5)), ridgeC = col3(shade(color, 0.3));
     const seed = r() * 100;
@@ -429,7 +429,7 @@ function rosette(it, w, h, color, r, n, leafW, leafL, droop) {
 // ── public ─────────────────────────────────────────────────────────────────
 
 const noiseCache = new Map();
-const noiseFor = (seed) => { let n = noiseCache.get(seed % 64); if (!n) { n = makeNoise(seed % 64 + 1); noiseCache.set(seed % 64, n); } return n; };
+export const noiseFor = (seed) => { let n = noiseCache.get(seed % 64); if (!n) { n = makeNoise(seed % 64 + 1); noiseCache.set(seed % 64, n); } return n; };
 
 /**
  * Builds the whole aquascape.

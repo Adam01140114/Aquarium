@@ -1,6 +1,8 @@
-// The living tank in 3D (metres). Floor at y = 0, surface at y = H, x across, z toward the viewer.
+// The living world in 3D (metres): an open seabed (ground(x, z)) under a surface at y = H.
 // Each animal has a behaviour (BEHAVIORS) that steers it; animate() turns velocity into heading,
 // banking and tail rhythm. One animal can be taken over by the viewer (see `control`).
+// The world is large, so animals that drift far out of sight are quietly moved back near the
+// viewer (recycle) — wherever you go, the reef is alive.
 
 import * as THREE from 'three';
 import { getSpecies } from '../species/index.js';
@@ -23,20 +25,46 @@ export class World3D {
     this.batches = new Map();
     this.big = [];
     this.t = 0;
-    this.dims = { W: 2, H: 1, D: 1, camDist: 3 };
+    this.dims = { W: 8, H: 17, R: 75, vis: 48 };
+    this.ground = () => 0;
+    this.focus = { x: 0, y: 0, z: 0, fx: 0, fz: -1 };
+    this.recycleTimer = 0;
+    this.rockGrid = new Map();
     this.rocks = []; this.hosts = []; this.perches = [];
     this.control = { entity: null, yaw: 0, pitch: 0, boost: 0, active: false };
   }
 
-  setDims(d) { this.dims = d; }
-
-  /** Half-width of the tank that is on screen at depth z (wider at the back, as seen in perspective). */
-  xLim(z) { const { W, D, camDist } = this.dims; return (W / 2) * (camDist + (D / 2 - z)) / camDist; }
-  randX(z, a = 0.04, b = 0.96) { const L = this.xLim(z); return lerp(-L, L, rand(a, b)); }
+  /** World shape: { W (sizing reference), H (surface), R (half-size), vis } and the seabed height function. */
+  setWorld(dims, ground) { this.dims = dims; this.ground = ground; }
 
   setDecorInfo({ rocks, hosts, perches }) {
     this.rocks = rocks; this.hosts = hosts; this.perches = perches;
+    this.rockGrid = new Map();
+    for (const r of rocks) {
+      const k = gridKey(Math.floor(r.x / 8), Math.floor(r.z / 8));
+      let a = this.rockGrid.get(k); if (!a) this.rockGrid.set(k, a = []); a.push(r);
+    }
     for (const e of this.entities) e.home = null;
+  }
+
+  nearest(list, x, z, maxD = 30) {
+    let best = null, bd = maxD * maxD;
+    for (const p of list) { const d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; best = p; } }
+    return best;
+  }
+
+  /** A random point within `radius` of (x, z), kept inside the world. */
+  around(x, z, radius) {
+    const a = rand(0, TAU), d = Math.sqrt(Math.random()) * radius, R = this.dims.R * 0.92;
+    return [clamp(x + Math.cos(a) * d, -R, R), clamp(z + Math.sin(a) * d, -R, R)];
+  }
+
+  /** A spot near the viewer, mostly ahead of them, toward the edge of what can be seen. */
+  spotNearFocus(minD, maxD, spread = 1.3) {
+    const f = this.focus;
+    const base = Math.atan2(f.fz, f.fx);
+    const a = base + rand(-spread, spread), d = rand(minD, maxD), R = this.dims.R * 0.92;
+    return [clamp(f.x + Math.cos(a) * d, -R, R), clamp(f.z + Math.sin(a) * d, -R, R)];
   }
 
   sizeFor(sp) {
@@ -79,7 +107,19 @@ export class World3D {
       if (!g) { g = { members: [], tx: 0, ty: 0, tz: 0, timer: 0, cx: 0, cy: 0, cz: 0 }; this.groups.set(e.sp.id, g); }
       g.members.push(e);
     }
-    for (const g of this.groups.values()) { const e = g.members[0]; g.tz = rand(-0.3, 0.3) * this.dims.D; g.tx = this.randX(g.tz, 0.2, 0.8); g.ty = this.zoneTarget(e); }
+    for (const g of this.groups.values()) {
+      const e = g.members[0];
+      // each group starts somewhere around the viewer; a school starts together
+      const reach = this.reach(e);
+      const [x, z] = this.spotNearFocus(Math.min(4, reach * 0.4), reach * 0.7, 0.55); // start in view
+      const school = e.behavior === 'school';
+      for (const m of g.members) if (m.fresh) {
+        const [mx, mz] = school ? [x + rand(-1, 1) * m.L * 4, z + rand(-1, 1) * m.L * 4] : this.around(this.focus.x, this.focus.z, reach * 0.8);
+        m.x = mx; m.z = mz; m.y = this.zoneTarget(m, mx, mz); m.fresh = false;
+        this.pickTarget(m);
+      }
+      g.tx = x; g.tz = z; g.ty = this.zoneTarget(e, x, z);
+    }
     this.big = this.entities.filter((e) => e.form === 'shark' || e.L > this.dims.W * 0.16);
     if (this.control.entity && !this.entities.includes(this.control.entity)) this.control.entity = null;
   }
@@ -120,10 +160,9 @@ export class World3D {
 
   spawn(sp) {
     const form = formOf(sp);
-    const { D } = this.dims;
     const e = {
       id: uid(), sp, form, sizeVar: rand(0.86, 1.12), L: 0,
-      x: 0, y: 0, z: rand(-0.42, 0.42) * D, vx: 0, vy: 0, vz: 0,
+      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, fresh: true,
       h: new THREE.Vector3(Math.random() < 0.5 ? 1 : -1, 0, rand(-0.3, 0.3)).normalize(),
       yaw: 0, pitch: 0, roll: 0, yawRate: 0,
       phase: rand(0, TAU), amp: 0.4, spdK: rand(0.85, 1.15), timer: 0, tx: 0, ty: 0, tz: 0, rest: 0,
@@ -131,51 +170,83 @@ export class World3D {
       pulse: Math.random(), pulseC: 0, show: 1, home: null, hide: 0,
     };
     e.L = this.sizeFor(sp) * e.sizeVar;
-    e.x = this.randX(e.z, 0.08, 0.92);
-    e.y = this.zoneTarget(e);
     const V = this.speed(e) * 0.5;
     e.vx = e.h.x * V; e.vz = e.h.z * V;
-    this.pickTarget(e);
     e.obj = null; // created in buildRenderObjects()
     return e;
   }
 
   speed(e) {
     const { W } = this.dims;
-    return clamp(e.L * 0.65, W * 0.016, W * 0.055) * (e.sp.speed ?? 1) * e.spdK * (this.state.tank.activity ?? 1);
+    return clamp(e.L * 0.65, W * 0.016, W * 0.09) * (e.sp.speed ?? 1) * e.spdK * (this.state.tank.activity ?? 1);
   }
 
-  zoneRange(e) {
+  /** Height band an animal likes, measured from the seabed under (x, z). */
+  zoneRange(e, x = e.x, z = e.z) {
     const { H } = this.dims;
+    const floor = Math.max(this.ground(x, z), H - 40);
     const half = e.form === 'jelly' ? e.L * 0.7 : e.L * ((e.sp.body?.depth ?? 0.3) * 0.5 + 0.04);
-    const z = e.sp.zone || 'mid';
+    const depth = H - floor;
+    const zn = e.sp.zone || 'mid';
     let r;
-    if (z === 'top') r = [0.58 * H, 0.92 * H];
-    else if (z === 'bottom') r = [half * 1.1, 0.3 * H];
-    else if (z === 'all') r = [0.08 * H, 0.9 * H];
-    else r = [0.2 * H, 0.84 * H];
-    r[0] = Math.max(r[0], half + H * 0.02);
-    r[1] = Math.min(Math.max(r[1], r[0] + 0.001), H - half - H * 0.02);
-    if (e.form === 'jelly') r[0] = Math.max(r[0], e.L * 2.2);
+    if (this.ground(x, z) < H - 40) {
+      // open ocean: no bottom in reach, so animals use the whole water column around the viewer
+      r = zn === 'top' ? [H * 0.66, H * 0.8] : zn === 'bottom' ? [H * 0.4, H * 0.52] : [H * 0.46, H * 0.7];
+      return r;
+    }
+    if (zn === 'top') r = [H - Math.min(depth * 0.45, 9), H - 0.8];
+    else if (zn === 'bottom') r = [floor + half * 1.1, floor + Math.min(2.2, depth * 0.3)];
+    else if (zn === 'all') r = [floor + 1, H - 1];
+    else r = [floor + Math.min(1.2, depth * 0.15) + half, floor + Math.min(depth * 0.75, 10)];
+    r[1] = Math.min(Math.max(r[1], r[0] + 0.05), H - half - 0.3);
+    if (e.form === 'jelly') r[0] = Math.max(r[0], floor + e.L * 2.5);
     return r;
   }
 
-  zoneTarget(e) { const [a, b] = this.zoneRange(e); return rand(a, b); }
+  zoneTarget(e, x = e.x, z = e.z) { const [a, b] = this.zoneRange(e, x, z); return rand(a, b); }
 
   pickTarget(e) {
-    const { D } = this.dims;
-    e.tz = rand(-0.44, 0.44) * D;
-    const L = this.xLim(e.z), u = (e.x + L) / (2 * L);
-    const goOther = Math.random() < 0.7;
-    e.tx = this.randX(e.tz, ...(goOther ? (u < 0.5 ? [0.55, 0.97] : [0.03, 0.45]) : [0.05, 0.95]));
-    e.ty = this.zoneTarget(e);
-    e.timer = rand(5, 14);
+    const range = e.form === 'shark' || e.L > 1.2 ? 22 : e.sp.zone === 'bottom' ? 6 : 12;
+    [e.tx, e.tz] = this.around(e.x, e.z, range);
+    e.ty = this.zoneTarget(e, e.tx, e.tz);
+    e.timer = rand(6, 16);
+  }
+
+  /** How far from the viewer an animal of this size is still worth keeping (small fish vanish sooner). */
+  reach(e) { return clamp(e.L * 45, 8, this.dims.vis * 0.55); }
+
+  /** Bring animals that wandered out of sight back to just beyond the edge of where they can be seen. */
+  recycle() {
+    const f = this.focus;
+    const ctl = this.control.entity;
+    for (const g of this.groups.values()) {
+      const lead = g.members[0];
+      const far = this.reach(lead), far2 = far * far;
+      if (lead.behavior === 'school') {
+        if ((g.cx - f.x) ** 2 + (g.cz - f.z) ** 2 < far2 || g.members.includes(ctl)) continue;
+        const [x, z] = this.spotNearFocus(far * 0.55, far * 0.85);
+        const dx = x - g.cx, dz = z - g.cz;
+        const y0 = this.zoneTarget(lead, x, z), dy = y0 - g.cy;
+        for (const m of g.members) { m.x += dx; m.z += dz; m.y += dy; m.home = null; }
+        g.cx = x; g.cz = z; g.tx = x; g.tz = z; g.ty = y0;
+      } else {
+        for (const m of g.members) {
+          if (m === ctl || (m.x - f.x) ** 2 + (m.z - f.z) ** 2 < far2) continue;
+          [m.x, m.z] = this.spotNearFocus(far * 0.5, far * 0.85);
+          m.y = this.zoneTarget(m);
+          m.home = null;
+          this.pickTarget(m);
+        }
+      }
+    }
   }
 
   // ── update ─────────────────────────────────────────────────────────────
 
   update(dt) {
     this.t += dt;
+    this.recycleTimer -= dt;
+    if (this.recycleTimer <= 0) { this.recycleTimer = 0.5; this.recycle(); }
     for (const g of this.groups.values()) this.updateGroup(g, dt);
     const ctl = this.control;
     for (let i = 0; i < this.entities.length; i++) {
@@ -208,12 +279,10 @@ export class World3D {
       g.cell = cell;
     } else g.grid = null;
     g.timer -= dt;
-    const near = Math.hypot(g.tx - g.cx, (g.ty - g.cy) * 1.5, g.tz - g.cz) < this.dims.W * 0.08;
+    const near = Math.hypot(g.tx - g.cx, (g.ty - g.cy) * 1.5, g.tz - g.cz) < m[0].L * 4;
     if (g.timer <= 0 || near) {
-      g.tz = rand(-0.35, 0.35) * this.dims.D;
-      const L = this.xLim(g.cz), u = (g.cx + L) / (2 * L);
-      g.tx = this.randX(g.tz, ...(u < 0.5 ? [0.6, 0.95] : [0.05, 0.4]));
-      g.ty = this.zoneTarget(m[0]);
+      [g.tx, g.tz] = this.around(g.cx, g.cz, 18);
+      g.ty = this.zoneTarget(m[0], g.tx, g.tz);
       g.timer = rand(8, 18);
     }
   }
@@ -227,40 +296,39 @@ export class World3D {
   }
 
   integrate(e, dt) {
-    const { D, H } = this.dims;
-    if (!(this.control.active && this.control.entity === e)) {
+    const { H, R } = this.dims;
+    const driven = this.control.active && this.control.entity === e;
+    if (!driven) {
       const [ya, yb] = this.zoneRange(e);
       if (e.y < ya) e.vy += (ya - e.y) * dt * 2;
       if (e.y > yb) e.vy -= (e.y - yb) * dt * 2;
-    } else {
-      const m = e.L * 0.3;
-      if (e.y < m) e.vy += (m - e.y) * dt * 6;
-      if (e.y > H - m) e.vy -= (e.y - H + m) * dt * 6;
     }
-    // keep clear of rocks
-    for (const r of this.rocks) {
-      const dx = e.x - r.x, dy = e.y - r.y, dz = e.z - r.z;
-      const rr = r.r + e.L * 0.35;
-      const d2 = dx * dx + dy * dy + dz * dz;
-      if (d2 < rr * rr && e.behavior !== 'lurk') {
-        const d = Math.sqrt(d2) || 1, push = (rr - d) * 3;
-        e.vx += dx / d * push * dt * 4; e.vy += Math.max(0, dy / d) * push * dt * 4; e.vz += dz / d * push * dt * 4;
+    // keep clear of coral heads and rocks (only the ones nearby)
+    if (e.behavior !== 'lurk') {
+      const ix = Math.floor(e.x / 8), iz = Math.floor(e.z / 8);
+      for (let gx = -1; gx <= 1; gx++) for (let gz = -1; gz <= 1; gz++) {
+        const cell = this.rockGrid.get(gridKey(ix + gx, iz + gz));
+        if (!cell) continue;
+        for (const r of cell) {
+          const dx = e.x - r.x, dy = e.y - r.y, dz = e.z - r.z;
+          const rr = r.r + e.L * 0.35, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 < rr * rr) {
+            const d = Math.sqrt(d2) || 1, push = (rr - d) * 3;
+            e.vx += dx / d * push * dt * 4; e.vy += Math.max(0, dy / d) * push * dt * 4; e.vz += dz / d * push * dt * 4;
+          }
+        }
       }
     }
     e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
-    const xl = this.xLim(e.z) + e.L * 0.2;
-    const zl = D / 2 - e.L * 0.3;
-    if (this.control.active && this.control.entity === e) {
-      // the viewer slides along the glass instead of bouncing off it
-      if (Math.abs(e.x) > xl) { e.x = Math.sign(e.x) * xl; e.vx = 0; }
-      if (Math.abs(e.z) > zl) { e.z = Math.sign(e.z) * zl; e.vz = 0; }
-    } else {
-      if (e.x < -xl) { e.x = -xl; e.vx = Math.abs(e.vx) * 0.4; }
-      if (e.x > xl) { e.x = xl; e.vx = -Math.abs(e.vx) * 0.4; }
-      if (e.z < -zl) { e.z = -zl; e.vz = Math.abs(e.vz) * 0.4; }
-      if (e.z > zl) { e.z = zl; e.vz = -Math.abs(e.vz) * 0.4; }
-    }
-    e.y = clamp(e.y, 0.003, H * 0.985);
+    // the world edge turns animals around (the viewer just stops)
+    const lim = R * 0.95;
+    if (Math.abs(e.x) > lim) { e.x = Math.sign(e.x) * lim; e.vx = driven ? 0 : -e.vx * 0.5; }
+    if (Math.abs(e.z) > lim) { e.z = Math.sign(e.z) * lim; e.vz = driven ? 0 : -e.vz * 0.5; }
+    // never through the seabed or out of the water
+    const floor = this.ground(e.x, e.z);
+    const half = e.form === 'jelly' ? e.L * 0.2 : e.L * 0.12;
+    if (e.y < floor + half && e.behavior !== 'burrow') { e.y = floor + half; if (e.vy < 0) e.vy = 0; }
+    if (e.y > H - 0.15) { e.y = H - 0.15; if (e.vy > 0) e.vy = 0; }
   }
 
   animate(e, dt) {
@@ -301,6 +369,7 @@ export class World3D {
   }
 }
 
+const gridKey = (x, z) => ((x * 73856093) ^ (z * 83492791)) | 0;
 const cellKey = (x, y, z) => ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) | 0;
 function* neighbours(g, e) {
   const c = g.cell, ix = Math.floor(e.x / c), iy = Math.floor(e.y / c), iz = Math.floor(e.z / c);
@@ -415,11 +484,11 @@ export const BEHAVIORS = {
 
   bottom(w, e, dt) {
     const V = w.speed(e) * 0.7;
-    const floorY = e.L * ((e.sp.body?.depth ?? 0.25) * 0.45 + 0.02);
+    const floorY = w.ground(e.x, e.z) + e.L * ((e.sp.body?.depth ?? 0.25) * 0.45 + 0.02);
     e.timer -= dt;
     if (e.rest > 0) { e.rest -= dt; w.steer(e, 0, (floorY - e.y) * 0.8, 0, dt, 1.5); return; }
     if (e.timer <= 0 || Math.hypot(e.tx - e.x, e.tz - e.z) < e.L) {
-      e.tz = rand(-0.45, 0.45) * w.dims.D; e.tx = w.randX(e.tz, 0.03, 0.97); e.timer = rand(4, 10);
+      [e.tx, e.tz] = w.around(e.x, e.z, 6); e.timer = rand(4, 10);
       if (Math.random() < 0.45) e.rest = rand(2, 7);
     }
     const [dx, , dz] = toward(e, e.tx, floorY, e.tz, V);
@@ -428,9 +497,9 @@ export const BEHAVIORS = {
 
   hover(w, e, dt) {
     if (!e.home) {
-      const r = w.rocks.length ? w.rocks[e.seed % w.rocks.length] : null;
+      const r = w.nearest(w.rocks, e.x, e.z);
       e.home = r ? { x: r.x + rand(-0.6, 0.6) * r.r, y: r.top + e.L * rand(0.3, 1.2), z: r.z + rand(-0.6, 0.6) * r.r }
-        : { x: w.randX(0), y: w.zoneTarget(e), z: rand(-0.3, 0.3) * w.dims.D };
+        : { x: e.x, y: w.zoneTarget(e), z: e.z };
       e.tx = e.home.x; e.ty = e.home.y; e.tz = e.home.z;
     }
     const V = w.speed(e) * 0.5;
@@ -448,7 +517,7 @@ export const BEHAVIORS = {
 
   host(w, e, dt) {
     if (!w.hosts.length) return BEHAVIORS.hover(w, e, dt);
-    if (!e.home || !e.home.host) { const h = w.hosts[e.seed % w.hosts.length]; e.home = { ...h, host: true }; }
+    if (!e.home || !e.home.host) { const h = w.nearest(w.hosts, e.x, e.z, 60); if (!h) return BEHAVIORS.hover(w, e, dt); e.home = { ...h, host: true }; }
     const V = w.speed(e) * 0.55;
     e.timer -= dt;
     const [dx, dy, dz, d] = toward(e, e.tx, e.ty, e.tz, V);
@@ -463,20 +532,21 @@ export const BEHAVIORS = {
     const V = w.speed(e) * 0.85;
     e.timer -= dt;
     const bottom = e.sp.zone === 'bottom';
-    if (e.rest > 0) { e.rest -= dt; w.steer(e, 0, (e.L * 0.05 - e.y), 0, dt, 1); return; }
-    const [dx, dy, dz, d] = toward(e, e.tx, bottom ? e.L * 0.18 : e.ty, e.tz, V);
+    const gy = w.ground(e.x, e.z);
+    if (e.rest > 0) { e.rest -= dt; w.steer(e, 0, (gy + e.L * 0.05 - e.y), 0, dt, 1); return; }
+    const [dx, dy, dz, d] = toward(e, e.tx, bottom ? w.ground(e.tx, e.tz) + e.L * 0.18 : e.ty, e.tz, V);
     if (d < e.L * 1.5 || e.timer <= 0) { w.pickTarget(e); if (bottom && Math.random() < 0.35) e.rest = rand(5, 14); }
     w.steer(e, dx, dy * 0.6, dz, dt, 0.55);
   },
 
   lurk(w, e, dt) {
-    if (!w.rocks.length) return BEHAVIORS.bottom(w, e, dt);
     if (!e.home) {
-      const r = w.rocks[e.seed % w.rocks.length];
+      const r = w.nearest(w.rocks, e.x, e.z, 40);
+      if (!r) return BEHAVIORS.bottom(w, e, dt);
       const a = rand(-0.9, 0.9) + (Math.random() < 0.5 ? 0 : Math.PI);
       const dir = new THREE.Vector3(Math.cos(a), 0, Math.sin(a) * 0.6 + 0.5).normalize();
-      const sy = Math.min(r.top * 0.35, r.r * 0.5);
-      e.home = { r, dir, y: Math.max(e.L * 0.06, sy) };
+      const base = w.ground(r.x, r.z);
+      e.home = { r, dir, y: base + Math.max(e.L * 0.06, Math.min((r.top - base) * 0.35, r.r * 0.5)) };
       e.h.copy(dir);
     }
     const { r, dir } = e.home;
@@ -494,17 +564,18 @@ export const BEHAVIORS = {
 
   burrow(w, e, dt) {
     if (!e.home) {
-      e.home = { x: w.randX(0, 0.15, 0.85), z: rand(-0.1, 0.35) * w.dims.D };
+      e.home = { x: e.x, z: e.z };
       e.x = e.home.x + ((e.seed % 9) - 4) * e.L * 0.25; e.z = e.home.z + (((e.seed >> 4) % 7) - 3) * e.L * 0.2;
       e.show = rand(0.3, 0.55);
     }
     let scared = false;
-    for (const p of w.big) if (Math.hypot(p.x - e.x, p.z - e.z) < p.L && p.y < w.dims.H * 0.4) scared = true;
+    const gy = w.ground(e.x, e.z);
+    for (const p of w.big) if (Math.hypot(p.x - e.x, p.z - e.z) < p.L * 1.5 && p.y < gy + 3) scared = true;
     if (scared) e.hide = 3;
     e.hide = Math.max(0, e.hide - dt);
     const target = e.hide > 0 ? 0.03 : 0.38 + 0.15 * Math.sin(w.t * 0.07 + e.seed);
     e.show += (target - e.show) * Math.min(1, dt * (e.hide > 0 ? 4 : 0.4));
-    e.y = (e.show - 0.5) * e.L;
+    e.y = gy + (e.show - 0.5) * e.L;
     e.vx = e.vy = e.vz = 0;
     e.yaw = Math.sin(w.t * 0.05 + e.seed) * 0.6;
     e.pitch = Math.PI / 2 - 0.15 + Math.sin(w.t * 0.5 + e.seed * 0.1) * 0.15;
@@ -513,8 +584,8 @@ export const BEHAVIORS = {
 
   perch(w, e, dt) {
     if (!e.home) {
-      const p = w.perches.length ? w.perches[e.seed % w.perches.length] : null;
-      e.home = p ? { x: p.x + rand(-0.6, 0.6) * e.L, y: p.y, z: p.z + rand(-0.6, 0.6) * e.L } : { x: w.randX(0, 0.2, 0.8), y: w.zoneTarget(e), z: rand(-0.2, 0.3) * w.dims.D };
+      const p = w.nearest(w.perches, e.x, e.z, 40);
+      e.home = p ? { x: p.x + rand(-0.6, 0.6) * e.L, y: p.y, z: p.z + rand(-0.6, 0.6) * e.L } : { x: e.x, y: w.zoneTarget(e), z: e.z };
       e.tx = e.home.x; e.ty = e.home.y; e.tz = e.home.z;
     }
     const V = w.speed(e) * 0.6;
@@ -534,13 +605,13 @@ export const BEHAVIORS = {
     e.pulse = (e.pulse + dt * rate) % 1;
     e.pulseC = pulseCurve(e.pulse);
     e.timer -= dt;
-    if (e.timer <= 0) { e.tz = rand(-0.4, 0.4) * w.dims.D; e.tx = w.randX(e.tz, 0.08, 0.92); e.ty = w.zoneTarget(e); e.timer = rand(10, 25); }
-    const dx = e.tx - e.x, dz = e.tz - e.z, dyE = (e.ty - e.y) + w.dims.H * 0.25;
+    if (e.timer <= 0) { [e.tx, e.tz] = w.around(e.x, e.z, 10); e.ty = w.zoneTarget(e, e.tx, e.tz); e.timer = rand(10, 25); }
+    const dx = e.tx - e.x, dz = e.tz - e.z, dyE = (e.ty - e.y) + 4;
     const wantP = clamp(-Math.atan2(dx, Math.max(0.05, dyE)) * 0.35, -0.28, 0.28);
     const wantR = clamp(Math.atan2(dz, Math.max(0.05, dyE)) * 0.35, -0.28, 0.28);
     e.pitch += (wantP - e.pitch) * Math.min(1, dt * 0.2);
     e.roll += (wantR - e.roll) * Math.min(1, dt * 0.2);
-    const below = clamp((e.ty - e.y) / (w.dims.H * 0.15), -1, 1);
+    const below = clamp((e.ty - e.y) / 2.5, -1, 1);
     const effort = below > 0 ? 0.55 + 0.45 * below : 0.18;
     const thrust = e.pulse < 0.28 ? e.pulseC * V * 2.6 * effort : 0;
     const ux = -Math.sin(e.pitch), uy = Math.cos(e.pitch) * Math.cos(e.roll), uz = Math.sin(e.roll);

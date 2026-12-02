@@ -36,53 +36,56 @@ export const DECOR_STYLES = {
 
 export const PRESETS = {
   reef: {
-    name: 'Coral Reef', theme: 'reef-day', widthM: 2.4, substrate: 'aragonite', decor: 'reef',
-    fish: [['clown-anemonefish', 2], ['blue-tang', 2], ['yellow-tang', 3], ['royal-gramma', 1], ['flame-angelfish', 1],
-      ['moorish-idol', 1], ['blue-green-chromis', 10], ['lyretail-anthias', 8], ['copperband-butterflyfish', 1], ['mandarinfish', 1],
-      ['picasso-triggerfish', 1], ['emperor-angelfish', 1], ['yellow-watchman-goby', 1], ['firefish', 2], ['yellow-seahorse', 2],
-      ['bluespotted-ribbontail-ray', 1], ['snowflake-moray', 1], ['banggai-cardinalfish', 4]],
+    name: 'Coral Reef', world: 'reef', theme: 'reef-day', widthM: 2.4, substrate: 'aragonite', decor: 'reef',
+    fish: [['clown-anemonefish', 6], ['maroon-clownfish', 2], ['blue-tang', 8], ['yellow-tang', 12], ['powder-blue-tang', 4], ['achilles-tang', 3],
+      ['royal-gramma', 5], ['flame-angelfish', 3], ['emperor-angelfish', 2], ['queen-angelfish', 2], ['regal-angelfish', 2], ['moorish-idol', 5],
+      ['blue-green-chromis', 90], ['lyretail-anthias', 80], ['bluestripe-snapper', 40], ['sergeant-major', 24], ['banggai-cardinalfish', 14],
+      ['copperband-butterflyfish', 3], ['raccoon-butterflyfish', 4], ['longnose-butterflyfish', 3], ['mandarinfish', 2], ['picasso-triggerfish', 2],
+      ['clown-triggerfish', 2], ['yellow-boxfish', 2], ['red-lionfish', 2], ['harlequin-sweetlips', 2], ['stoplight-parrotfish', 4], ['humphead-wrasse', 1],
+      ['bluestreak-cleaner-wrasse', 3], ['yellow-watchman-goby', 4], ['firefish', 6], ['yellow-seahorse', 4], ['bluespotted-ribbontail-ray', 2],
+      ['snowflake-moray', 2], ['spotted-garden-eel', 14], ['blacktip-reef-shark', 2], ['whitetip-reef-shark', 1], ['spotted-eagle-ray', 1]],
   },
   amazon: {
-    name: 'Amazon River', theme: 'blackwater', widthM: 1.6, substrate: 'sand', decor: 'amazon',
+    name: 'Amazon River', world: 'river', theme: 'blackwater', widthM: 1.6, substrate: 'sand', decor: 'amazon',
     fish: [['cardinal-tetra', 24], ['rummy-nose-tetra', 12], ['freshwater-angelfish', 3], ['heckel-discus', 4], ['panda-corydoras', 7],
       ['bristlenose-pleco', 1], ['cockatoo-dwarf-cichlid', 2], ['silver-arowana', 1], ['ocellate-river-stingray', 1], ['black-ghost-knifefish', 1]],
   },
   planted: {
-    name: 'Planted Nano', theme: 'planted', widthM: 0.7, substrate: 'gravel', decor: 'nano',
+    name: 'Planted Nano', world: 'river', theme: 'planted', widthM: 0.7, substrate: 'gravel', decor: 'nano',
     fish: [['ember-tetra', 14], ['celestial-pearl-danio', 10], ['siamese-fighting-fish', 1], ['harlequin-rasbora', 10], ['kuhli-loach', 5], ['pea-puffer', 3]],
   },
   sharks: {
-    name: 'Shark Lagoon', theme: 'open-ocean', widthM: 10, substrate: 'sand', decor: 'ocean',
+    name: 'Shark Lagoon', world: 'reef', theme: 'open-ocean', widthM: 10, substrate: 'sand', decor: 'ocean',
     fish: [['great-white-shark', 1], ['scalloped-hammerhead', 3], ['great-hammerhead', 1], ['blacktip-reef-shark', 3], ['grey-reef-shark', 3],
       ['whitetip-reef-shark', 2], ['lemon-shark', 1], ['bull-shark', 1], ['tiger-shark', 1], ['zebra-shark', 1], ['sand-tiger-shark', 1], ['nurse-shark', 1],
       ['giant-manta-ray', 1], ['spotted-eagle-ray', 2], ['bigeye-trevally', 40], ['pacific-sardine', 320], ['atlantic-goliath-grouper', 1], ['great-barracuda', 3]],
   },
   sharkocean: {
-    name: 'Predators of the Deep Blue', theme: 'open-ocean', widthM: 22, substrate: 'none', decor: 'gallery',
+    name: 'Predators of the Deep Blue', world: 'ocean', theme: 'open-ocean', widthM: 22, substrate: 'none', decor: 'gallery',
     fish: [['northern-anchovy', 600], ['shortfin-mako-shark', 1], ['blue-shark', 3], ['oceanic-whitetip-shark', 1], ['silky-shark', 3],
       ['common-thresher-shark', 1], ['scalloped-hammerhead', 6], ['great-white-shark', 1], ['yellowfin-tuna', 14], ['atlantic-sailfish', 2], ['giant-manta-ray', 1]],
   },
   sharkreef: {
-    name: 'Shark Reef', theme: 'reef-day', widthM: 7, substrate: 'aragonite', decor: 'reef',
+    name: 'Shark Reef', world: 'reef', theme: 'reef-day', widthM: 7, substrate: 'aragonite', decor: 'reef',
     fish: [['grey-reef-shark', 4], ['blacktip-reef-shark', 3], ['whitetip-reef-shark', 2], ['caribbean-reef-shark', 2], ['silvertip-shark', 1],
       ['spotted-wobbegong', 1], ['epaulette-shark', 2], ['whitespotted-bamboo-shark', 1], ['port-jackson-shark', 1], ['bonnethead', 3],
       ['blue-green-chromis', 120], ['lyretail-anthias', 80], ['bluestripe-snapper', 60], ['bigeye-trevally', 30], ['spotted-eagle-ray', 1], ['humphead-wrasse', 1]],
   },
   ocean: {
-    name: 'Open Ocean', theme: 'abyss', widthM: 30, substrate: 'none', decor: 'gallery',
+    name: 'Open Ocean', world: 'ocean', theme: 'abyss', widthM: 30, substrate: 'none', decor: 'gallery',
     fish: [['whale-shark', 1], ['giant-manta-ray', 2], ['yellowfin-tuna', 10], ['ocean-sunfish', 1], ['pacific-sardine', 140], ['mahi-mahi', 3], ['atlantic-sailfish', 1], ['tiger-shark', 1]],
   },
   kelp: {
-    name: 'Kelp Forest', theme: 'kelp', widthM: 6, substrate: 'sand', decor: 'kelp',
+    name: 'Kelp Forest', world: 'kelp', theme: 'kelp', widthM: 6, substrate: 'sand', decor: 'kelp',
     fish: [['garibaldi', 2], ['california-sheephead', 2], ['blue-rockfish', 9], ['leopard-shark', 2], ['pacific-sardine', 70], ['leafy-seadragon', 1], ['weedy-seadragon', 2], ['purple-striped-jelly', 2]],
   },
   jellies: {
-    name: 'Jelly Gallery', theme: 'jelly-gallery', widthM: 1.8, substrate: 'none', decor: 'gallery',
-    fish: [['pacific-sea-nettle', 5], ['moon-jelly', 9], ['crystal-jelly', 4], ['flower-hat-jelly', 2], ['warty-comb-jelly', 5], ['purple-striped-jelly', 2], ['lions-mane-jelly', 1]],
+    name: 'Jelly Gallery', world: 'ocean', theme: 'jelly-gallery', widthM: 1.8, substrate: 'none', decor: 'gallery',
+    fish: [['pacific-sea-nettle', 14], ['moon-jelly', 24], ['crystal-jelly', 10], ['flower-hat-jelly', 6], ['warty-comb-jelly', 12], ['purple-striped-jelly', 6], ['lions-mane-jelly', 2], ['black-sea-nettle', 3]],
   },
   moonjellies: {
-    name: 'Moon Jellies', theme: 'moonlight', widthM: 1.2, substrate: 'none', decor: 'gallery',
-    fish: [['moon-jelly', 22]],
+    name: 'Moon Jellies', world: 'ocean', theme: 'moonlight', widthM: 1.2, substrate: 'none', decor: 'gallery',
+    fish: [['moon-jelly', 70]],
   },
 };
 
@@ -126,7 +129,8 @@ export function stateFromPreset(key) {
     theme: p.theme,
     water: { top: null, mid: null, bottom: null, light: null }, // custom overrides of the theme colours
     light: { brightness: 1, rays: t.rays, caustics: t.caustics, surface: t.surface, particles: t.particles, bubbles: 0.7, glow: t.glow },
-    tank: { widthM: p.widthM, realism: 0.55, activity: 1, drift: true },
+    tank: { widthM: p.widthM, realism: 0.62, activity: 1, drift: true },
+    world: { type: p.world || 'reef', seed: Math.floor(Math.random() * 1e6), density: 1, clarity: 1 },
     substrate: { type: p.substrate, color: null },
     fish: p.fish.map(([id, count]) => ({ id, count })),
     decor: generateDecor(p.decor),
@@ -143,6 +147,7 @@ export function normalizeState(s) {
     water: { ...base.water, ...(s.water || {}) },
     light: { ...base.light, ...(s.light || {}) },
     tank: { ...base.tank, ...(s.tank || {}) },
+    world: { ...base.world, ...(s.world || {}) },
     substrate: { ...base.substrate, ...(s.substrate || {}) },
     display: { ...base.display, ...(s.display || {}) },
     fish: Array.isArray(s.fish) ? s.fish.filter((f) => f && f.id) : base.fish,

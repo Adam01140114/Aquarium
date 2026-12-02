@@ -7,6 +7,7 @@ import { drawThumb, formOf } from '../render/index.js';
 import { fishSpec } from '../render/fish.js';
 import { THEMES } from '../themes.js';
 import { DECOR, decorList, decorBox, decorColor } from '../decor.js';
+import { WORLDS } from '../three/worldgen.js';
 import {
   PRESETS, SUBSTRATES, DECOR_STYLES, generateDecor, stateFromPreset, loadTanks, saveTanks, encodeShare,
 } from '../config.js';
@@ -151,7 +152,7 @@ function onKey(e) {
 // ── panel ─────────────────────────────────────────────────────────────────
 
 let tab = 'life';
-const TABS = [['life', 'Life'], ['scape', 'Scape'], ['water', 'Water & light'], ['tank', 'Tank'], ['display', 'Display']];
+const TABS = [['life', 'Life'], ['scape', 'World'], ['water', 'Water & light'], ['tank', 'Places'], ['display', 'Display']];
 
 function openPanel(which) {
   if (which) tab = which;
@@ -179,7 +180,7 @@ function renderPanel() {
     h('div.tabs', { role: 'tablist' }, TABS.map(([id, label]) => h('button.tab', { type: 'button', role: 'tab', 'aria-selected': String(id === tab), onclick: () => { tab = id; renderPanel(); } }, label))),
     h('div.p-body', null, ({ life: lifeTab, scape: scapeTab, water: waterTab, tank: tankTab, display: displayTab })[tab]()),
   );
-  document.body.classList.toggle('scape-edit', tab === 'scape');
+  document.body.classList.remove('scape-edit');
 }
 
 // Life ─────────────────────────────────────────────────────────────────────
@@ -226,36 +227,25 @@ function lifeTab() {
 // Scape ────────────────────────────────────────────────────────────────────
 
 function scapeTab() {
-  const s = app.state;
-  const styles = [['reef', 'Reef'], ['amazon', 'Amazon'], ['nano', 'Planted'], ['kelp', 'Kelp'], ['ocean', 'Rocky ocean'], ['gallery', 'Empty']];
-  const items = h('div.decor-items');
-  for (const it of s.decor) {
-    const T = DECOR[it.type];
-    if (!T) continue;
-    const color = h('input', { type: 'color', value: decorColor(it), 'aria-label': `${T.label} colour` });
-    color.addEventListener('change', () => commit((st) => { const x = st.decor.find((d) => d.id === it.id); if (x) x.color = color.value; }, 'decor'));
-    const size = h('input', { type: 'range', min: 0.4, max: 2.2, step: 0.05, value: it.scale ?? 1, 'aria-label': `${T.label} size` });
-    size.addEventListener('change', () => commit((st) => { const x = st.decor.find((d) => d.id === it.id); if (x) x.scale = parseFloat(size.value); }, 'decor'));
-    items.append(h('div.decor-item', null, h('span', null, T.label), color, size,
-      h('button.x', { type: 'button', 'aria-label': `Remove ${T.label}`, onclick: () => commit((st) => { st.decor = st.decor.filter((d) => d.id !== it.id && d.on !== it.id); }, 'decor', { rerender: true }) }, '×')));
-  }
-  const add = (type) => commit((st) => {
-    st.decor.push({ id: uid(), type, x: 0.15 + Math.random() * 0.7, z: 0.2 + Math.random() * 0.55, scale: 1, seed: Math.floor(Math.random() * 1e9), flip: Math.random() < 0.5 });
-  }, 'decor', { rerender: true });
-  const groups = [['fresh', 'Freshwater'], ['salt', 'Marine'], ['any', 'Anywhere']];
-  const subColor = h('input', { type: 'color', value: s.substrate.color || THEMES[s.theme].sand, 'aria-label': 'Substrate colour' });
-  subColor.addEventListener('input', () => commit((st) => { st.substrate.color = subColor.value; }, 'substrate', { throttle: true }));
+  const s = app.state, W = s.world;
+  const subColor = h('input', { type: 'color', value: s.substrate.color || THEMES[s.theme].sand, 'aria-label': 'Seabed colour' });
+  subColor.addEventListener('change', () => commit((st) => { st.substrate.color = subColor.value; }, 'theme'));
   return [
-    section('Layout',
-      chips(styles, null, (id) => commit((st) => { st.decor = generateDecor(id); }, 'decor', { rerender: true })),
-      h('p.hint', null, 'Pick a style to rebuild the aquascape. Drag any piece in the tank to move it — up and down moves it nearer or further.')),
-    section('Substrate',
-      chips(Object.entries(SUBSTRATES).map(([id, v]) => [id, v.label]), s.substrate.type, (id) => commit((st) => { st.substrate.type = id; }, 'substrate', { rerender: true })),
-      h('div.row', { style: { marginTop: '10px' } }, h('label.color', null, subColor, 'Colour'), h('button.btn.ghost.small', { type: 'button', onclick: () => commit((st) => { st.substrate.color = null; }, 'substrate', { rerender: true }) }, 'Reset'))),
-    section('Add decor', ...groups.map(([g, label]) => h('div', { style: { marginBottom: '10px' } },
-      h('div.hint', { style: { margin: '0 0 6px' } }, label),
-      h('div.decor-grid', null, decorList().filter((d) => d.group === g).map((d) => h('button.btn', { type: 'button', onclick: () => add(d.id) }, d.label)))))),
-    section(`In the tank (${s.decor.length})`, s.decor.length ? items : h('p.hint', null, 'Nothing here yet.')),
+    section('World',
+      chips(Object.entries(WORLDS).map(([id, w]) => [id, w.label]), W.type, (id) => commit((st) => {
+        st.world.type = id;
+        if (id === 'ocean') st.substrate.type = 'none';
+        else if (st.substrate.type === 'none') st.substrate.type = id === 'reef' ? 'aragonite' : 'sand';
+      }, 'world', { rerender: true })),
+      h('p.hint', null, 'An open world to glide through. The animals stay with you wherever you go.')),
+    section('Reef',
+      slider({ label: W.type === 'river' ? 'Plant density' : W.type === 'kelp' ? 'Kelp density' : 'Coral density', min: 0.4, max: 1.8, value: W.density, fmt: (v) => Math.round(v * 100) + '%',
+        onInput: (v) => { clearTimeout(scapeTab.t); scapeTab.t = setTimeout(() => commit((st) => { st.world.density = v; }, 'world'), 350); } }),
+      slider({ label: 'Water clarity', min: 0.5, max: 1.6, value: W.clarity ?? 1, fmt: (v) => Math.round(v * 100) + '%', onInput: (v) => commit((st) => { st.world.clarity = v; }, 'theme', { throttle: true }) }),
+      h('button.btn', { type: 'button', onclick: () => commit((st) => { st.world.seed = Math.floor(Math.random() * 1e6); }, 'world') }, 'New layout')),
+    section('Seabed',
+      chips(Object.entries(SUBSTRATES).filter(([id]) => id !== 'none').map(([id, v]) => [id, v.label]), s.substrate.type, (id) => commit((st) => { st.substrate.type = id; }, 'substrate', { rerender: true })),
+      h('div.row', { style: { marginTop: '10px' } }, h('label.color', null, subColor, 'Colour'), h('button.btn.ghost.small', { type: 'button', onclick: () => commit((st) => { st.substrate.color = null; }, 'theme', { rerender: true }) }, 'Reset'))),
   ];
 }
 
@@ -331,13 +321,11 @@ function tankTab() {
   });
 
   return [
-    section('Start from', presets, h('p.hint', null, 'Choosing one replaces this tank (you can undo). Keys [ and ] flip through them.')),
-    section('Tank',
-      slider({ label: 'Tank width', min: 0, max: 100, step: 0.5, value: widthToSlider(s.tank.widthM), fmt: fmtW, onInput: (v) => commit((st) => { st.tank.widthM = sliderToWidth(v); }, 'tank', { throttle: true }) }),
-      h('p.hint', { style: { margin: '-6px 0 12px' } }, 'A wider tank makes every animal look smaller, as in a big public aquarium.'),
+    section('Go to', presets, h('p.hint', null, 'Each place comes with its own animals (you can undo). Keys [ and ] flip through them.')),
+    section('Animals',
       slider({ label: 'Size realism', min: 0, max: 1, value: s.tank.realism, onInput: (v) => commit((st) => { st.tank.realism = v; }, 'tank', { throttle: true }) }),
       slider({ label: 'Activity', min: 0.3, max: 2, value: s.tank.activity, fmt: (v) => v.toFixed(1) + '×', onInput: (v) => commit((st) => { st.tank.activity = v; }, 'display', { throttle: true }) }),
-      toggle('Gentle camera drift', s.tank.drift, (v) => commit((st) => { st.tank.drift = v; }, 'display'))),
+      toggle('Glide slowly over the reef', s.tank.drift, (v) => commit((st) => { st.tank.drift = v; }, 'display'))),
     section('Saved tanks',
       h('div.row', { style: { marginBottom: '8px' } },
         h('button.btn', { type: 'button', onclick: () => {
@@ -748,7 +736,7 @@ function initDrag() {
   canvas.addEventListener('wheel', (ev) => {
     if (riding()) return;
     const R = app.engine.rig;
-    R.zoom = clamp(R.zoom * (1 + Math.sign(ev.deltaY) * 0.08), 0.45, 1.4);
+    R.zoom = clamp(R.zoom * (1 + Math.sign(ev.deltaY) * 0.08), 0.35, 3); // glide higher or lower
     R.idle = 0;
   }, { passive: true });
 }

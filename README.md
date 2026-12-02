@@ -1,9 +1,11 @@
 # Aquarium
 
-A living 3D aquarium for a big screen, built with [Three.js](https://threejs.org). Put it
-full screen on a TV and it runs on its own: 171 real species (37 of them sharks), sunlight rippling over the sand,
-schools and bait balls, sharks cruising past, glowing jellies, and exhibit placards that
-introduce the animals one at a time.
+A living, open 3D underwater world for a big screen, built with [Three.js](https://threejs.org).
+Put it full screen on a TV and it runs on its own: a slow, cinematic glide over a vast,
+colourful coral reef — thousands of corals, sponges, sea fans and anemones, 171 real species,
+schools and bait balls, sharks cruising past, and exhibit placards that introduce the animals.
+Switch worlds any time: coral reef (with a reef wall dropping into the deep blue), kelp forest,
+river, or open ocean.
 
 **Click any animal to become it.** You steer straight away:
 
@@ -26,8 +28,8 @@ Big schools (hundreds of fish) are drawn as one instanced batch per species, so 
 ## Using it
 
 - Move the mouse or press any key to show the controls; they fade away again for a clean picture.
-- **S** opens the settings: animals, aquascape, water and light, tank presets, display.
-- **F** full screen · **I** show a placard now · **R** ride a random animal · drag to look around, scroll to zoom.
+- **S** opens the settings: animals, world (reef, kelp forest, river, open ocean), water and light, places, display.
+- **F** full screen · **I** show a placard now · **R** ride a random animal · drag to look around, scroll to glide higher or lower.
 - **Tank → Copy link** puts the whole tank (and your custom colour variants) in a link, so you
   can set it up on a laptop and open the same tank on the TV.
 
@@ -42,8 +44,9 @@ need a CDN. Serve the folder with any static server (or GitHub Pages) and open `
 | `src/render/*.js` | 2D painters for each body form. They paint each species' skin (and catalog portraits) |
 | `src/three/creatures.js` | Wraps those skins onto 3D bodies: lofted fish, flapping rays, undulating eels, pulsing jellies |
 | `src/three/sim3d.js` | Behaviour: schooling, bait balls, cruising, gliding, lurking, burrowing, perching, pulsing, player steering |
-| `src/three/decor3d.js` | Sculpted rocks, corals, plants and kelp |
-| `src/three/engine.js` | Scene, light, caustics, fog, bloom and the camera (gallery, ride, chase) |
+| `src/three/worldgen.js` | Open worlds: seabed terrain and thousands of corals/plants placed with instancing |
+| `src/three/decor3d.js` | The sculpted rock, coral, plant and kelp models the worlds are built from |
+| `src/three/engine.js` | Scene, light, caustics, fog, bloom and the camera (reef glide, ride, chase) |
 | `src/three/shaders.js` | Caustics, swim-bend and sway shader add-ons for Three's standard material |
 | `src/themes.js` | Lighting themes (reef daylight, actinic, blackwater, kelp, moonlight, jelly gallery…) |
 | `src/config.js` | Tank presets, decor layouts, saving, share links |

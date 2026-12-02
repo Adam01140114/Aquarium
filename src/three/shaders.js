@@ -57,7 +57,11 @@ const BEND = {
 };
 
 const SWAY = `{ float hh = clamp(transformed.y / uSway.w, 0.0, 1.6);
+#ifdef USE_INSTANCING
+  vec4 wpo = modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+#else
   vec4 wpo = modelMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+#endif
   float ph = wpo.x * 1.7 + wpo.z * 1.3 + transformed.x * 3.0 + transformed.z * 2.0;
   float s = sin(uTime * uSway.z + ph) * 0.7 + sin(uTime * uSway.z * 0.43 + ph * 1.9) * 0.3;
   float k = uSway.y * hh * hh;

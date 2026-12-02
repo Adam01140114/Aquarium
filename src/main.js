@@ -39,9 +39,9 @@ export const app = {
   apply(what) {
     const s = this.state;
     if (what === 'all' || what === 'tank') engine.configure(s);
-    else if (what === 'theme' || what === 'substrate') engine.configureLook(s);
+    else if (what === 'theme') engine.configureLook(s);
+    else if (what === 'substrate' || what === 'decor' || what === 'world') { engine.configureLook(s); engine.buildWorld(); }
     else if (what === 'light') engine.buildParticles();
-    else if (what === 'decor') engine.rebuildDecor();
     else if (what === 'fish') engine.world.sync(s);
   },
 
