@@ -15,7 +15,13 @@ export const shared = {
 };
 
 const CAUSTIC_VERT_DECL = 'varying vec3 vCWPos;\nvarying vec3 vCWNormal;';
-const CAUSTIC_VERT = 'vCWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvCWNormal = normalize(mat3(modelMatrix) * objectNormal);';
+const CAUSTIC_VERT = `#ifdef USE_INSTANCING
+  vCWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+  vCWNormal = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+#else
+  vCWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+  vCWNormal = normalize(mat3(modelMatrix) * objectNormal);
+#endif`;
 const CAUSTIC_FRAG = `
 uniform sampler2D uCausticTex; uniform vec4 uCaus; uniform vec3 uCausColor;
 varying vec3 vCWPos; varying vec3 vCWNormal;
@@ -43,6 +49,9 @@ const BEND = {
     transformed.x -= sin(uBend.x) * uBend.y * az * az * 0.05;
     float tb = clamp(-0.5 - transformed.x, 0.0, 4.0);
     transformed.z += sin(uBend.x * 0.7 - tb * 4.0) * 0.035 * tb; }`,
+  // big schools drawn as one instanced batch: each fish's phase/amplitude comes from an attribute
+  inst: `{ float bx = clamp(0.5 - transformed.x, 0.0, 1.9);
+    transformed.z += sin(aBend.x - bx * 5.5) * aBend.y * (0.012 + 0.19 * bx * bx); }`,
   // seahorses / dragons: gentle flutter only
   horse: `{ transformed.z += sin(uBend.x * 0.6 + transformed.y * 3.0) * 0.01; }`,
 };
@@ -61,7 +70,7 @@ const SWAY = `{ float hh = clamp(transformed.y / uSway.w, 0.0, 1.6);
  * @param opts.sway  {amp, freq, height} in local units, or null
  */
 export function enhance(mat, { caustics = true, bend = null, sway = null } = {}) {
-  if (bend) mat.userData.bend = { value: new THREE.Vector4(0, 0, 5, 0) };
+  if (bend && bend !== 'inst') mat.userData.bend = { value: new THREE.Vector4(0, 0, 5, 0) };
   if (sway) mat.userData.sway = { value: new THREE.Vector4(0, sway.amp, sway.freq ?? 0.8, sway.height ?? 1) };
   const key = `aq-c${caustics ? 1 : 0}-b${bend || 0}-s${sway ? 1 : 0}`;
   mat.customProgramCacheKey = () => key;
@@ -74,7 +83,8 @@ export function enhance(mat, { caustics = true, bend = null, sway = null } = {})
       f = f.replace('#include <common>', '#include <common>\n' + CAUSTIC_FRAG);
       f = f.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * uCausColor * causticAt(vCWPos, vCWNormal) * uCaus.x;\n#include <opaque_fragment>');
     }
-    if (bend) { sh.uniforms.uBend = mat.userData.bend; decl.push('uniform vec4 uBend;'); begin.push(BEND[bend]); }
+    if (bend === 'inst') { decl.push('attribute vec2 aBend;'); begin.push(BEND.inst); }
+    else if (bend) { sh.uniforms.uBend = mat.userData.bend; decl.push('uniform vec4 uBend;'); begin.push(BEND[bend]); }
     if (sway) { sh.uniforms.uSway = mat.userData.sway; sh.uniforms.uTime = shared.uTime; decl.push('uniform vec4 uSway; uniform float uTime;'); begin.push(SWAY); }
     v = v.replace('#include <common>', '#include <common>\n' + decl.join('\n'));
     v = v.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + begin.join('\n'));

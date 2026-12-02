@@ -1,13 +1,27 @@
 # Aquarium
 
 A living 3D aquarium for a big screen, built with [Three.js](https://threejs.org). Put it
-full screen on a TV and it runs on its own: 151 real species, sunlight rippling over the sand,
+full screen on a TV and it runs on its own: 171 real species (37 of them sharks), sunlight rippling over the sand,
 schools and bait balls, sharks cruising past, glowing jellies, and exhibit placards that
 introduce the animals one at a time.
 
-**Click any animal to ride along from its point of view.** Steer with the arrow keys or WASD,
-sprint with Shift, press **V** to follow from behind instead, and **[ ]** or Tab to hop to
-another animal. Esc takes you back to the glass.
+**Click any animal to become it.** You steer straight away:
+
+| Control | What it does |
+|---------|--------------|
+| Click the view, then move the mouse | Steer with the mouse (Esc lets go of the mouse) |
+| ← → or A D | Turn |
+| ↑ ↓ | Dive / climb |
+| W / S | Swim faster / slow to a hover |
+| Shift | Sprint |
+| Space / C | Rise / sink |
+| V (or the 1st / 3rd person buttons) | See through its eyes, or follow from behind (scroll to zoom out) |
+| P (or You steer / Autopilot) | Let it swim on its own |
+| [ ] or Tab | Hop to another species |
+| Esc | Back to the glass |
+
+Big schools (hundreds of fish) are drawn as one instanced batch per species, so tanks like
+*Predators of the Deep Blue* — a 600-anchovy bait ball circled by sharks — stay smooth.
 
 ## Using it
 

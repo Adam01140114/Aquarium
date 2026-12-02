@@ -4,6 +4,7 @@
 import freshwater from './freshwater.js';
 import reef from './reef.js';
 import ocean from './ocean.js';
+import sharks from './sharks.js';
 import oddities from './oddities.js';
 import jellies from './jellies.js';
 import { deepMerge } from '../util.js';
@@ -23,7 +24,7 @@ export function registerSpecies(list) {
   for (const s of list) builtIn.set(s.id, Object.freeze({ form: 'fish', zone: 'mid', social: 'solo', count: [1, 1], speed: 1, ...s }));
   resolved.clear();
 }
-registerSpecies([...freshwater, ...reef, ...ocean, ...oddities, ...jellies]);
+registerSpecies([...freshwater, ...reef, ...ocean, ...sharks, ...oddities, ...jellies]);
 
 /**
  * A variant stores only what differs from its base species:

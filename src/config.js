@@ -52,9 +52,21 @@ export const PRESETS = {
     fish: [['ember-tetra', 14], ['celestial-pearl-danio', 10], ['siamese-fighting-fish', 1], ['harlequin-rasbora', 10], ['kuhli-loach', 5], ['pea-puffer', 3]],
   },
   sharks: {
-    name: 'Shark Lagoon', theme: 'open-ocean', widthM: 9, substrate: 'sand', decor: 'ocean',
-    fish: [['great-white-shark', 1], ['scalloped-hammerhead', 2], ['blacktip-reef-shark', 2], ['zebra-shark', 1], ['sand-tiger-shark', 1],
-      ['giant-manta-ray', 1], ['spotted-eagle-ray', 2], ['bigeye-trevally', 22], ['pacific-sardine', 110], ['atlantic-goliath-grouper', 1], ['great-barracuda', 2]],
+    name: 'Shark Lagoon', theme: 'open-ocean', widthM: 10, substrate: 'sand', decor: 'ocean',
+    fish: [['great-white-shark', 1], ['scalloped-hammerhead', 3], ['great-hammerhead', 1], ['blacktip-reef-shark', 3], ['grey-reef-shark', 3],
+      ['whitetip-reef-shark', 2], ['lemon-shark', 1], ['bull-shark', 1], ['tiger-shark', 1], ['zebra-shark', 1], ['sand-tiger-shark', 1], ['nurse-shark', 1],
+      ['giant-manta-ray', 1], ['spotted-eagle-ray', 2], ['bigeye-trevally', 40], ['pacific-sardine', 320], ['atlantic-goliath-grouper', 1], ['great-barracuda', 3]],
+  },
+  sharkocean: {
+    name: 'Predators of the Deep Blue', theme: 'open-ocean', widthM: 22, substrate: 'none', decor: 'gallery',
+    fish: [['northern-anchovy', 600], ['shortfin-mako-shark', 1], ['blue-shark', 3], ['oceanic-whitetip-shark', 1], ['silky-shark', 3],
+      ['common-thresher-shark', 1], ['scalloped-hammerhead', 6], ['great-white-shark', 1], ['yellowfin-tuna', 14], ['atlantic-sailfish', 2], ['giant-manta-ray', 1]],
+  },
+  sharkreef: {
+    name: 'Shark Reef', theme: 'reef-day', widthM: 7, substrate: 'aragonite', decor: 'reef',
+    fish: [['grey-reef-shark', 4], ['blacktip-reef-shark', 3], ['whitetip-reef-shark', 2], ['caribbean-reef-shark', 2], ['silvertip-shark', 1],
+      ['spotted-wobbegong', 1], ['epaulette-shark', 2], ['whitespotted-bamboo-shark', 1], ['port-jackson-shark', 1], ['bonnethead', 3],
+      ['blue-green-chromis', 120], ['lyretail-anthias', 80], ['bluestripe-snapper', 60], ['bigeye-trevally', 30], ['spotted-eagle-ray', 1], ['humphead-wrasse', 1]],
   },
   ocean: {
     name: 'Open Ocean', theme: 'abyss', widthM: 30, substrate: 'none', decor: 'gallery',

@@ -7,9 +7,10 @@ import { getSpecies } from '../species/index.js';
 import { FORMS, formOf } from '../render/index.js';
 import { clamp, lerp, rand, TAU, uid, hashStr } from '../util.js';
 import { pulseCurve } from '../render/jelly.js';
-import { Creature } from './creatures.js';
+import { Creature, SchoolBatch, batchProxy } from './creatures.js';
 
-const MAX_ANIMALS = 900;
+const MAX_ANIMALS = 1600;
+const BATCH_MIN = 10; // species with this many animals are drawn as one instanced school
 const UP = new THREE.Vector3(0, 1, 0);
 
 export class World3D {
@@ -19,6 +20,7 @@ export class World3D {
     scene.add(this.root);
     this.entities = [];
     this.groups = new Map();
+    this.batches = new Map();
     this.big = [];
     this.t = 0;
     this.dims = { W: 2, H: 1, D: 1, camDist: 3 };
@@ -70,6 +72,7 @@ export class World3D {
       for (let i = have.get(id) || 0; i < n; i++) this.entities.push(this.spawn(sp));
     }
     for (const e of this.entities) e.L = this.sizeFor(e.sp) * e.sizeVar;
+    this.buildRenderObjects();
     this.groups.clear();
     for (const e of this.entities) {
       let g = this.groups.get(e.sp.id);
@@ -82,8 +85,37 @@ export class World3D {
   }
 
   remove(e) {
-    this.root.remove(e.obj.group);
-    e.obj.dispose();
+    if (e.obj && !e.obj.proxy) { this.root.remove(e.obj.group); e.obj.dispose(); }
+    e.obj = null;
+  }
+
+  /** Big schools become one instanced batch per species; everyone else gets their own 3D object. */
+  buildRenderObjects() {
+    for (const b of this.batches.values()) { this.root.remove(b.group); b.dispose(); }
+    this.batches.clear();
+    const bySp = new Map();
+    for (const e of this.entities) { if (!bySp.has(e.sp.id)) bySp.set(e.sp.id, []); bySp.get(e.sp.id).push(e); }
+    for (const [id, list] of bySp) {
+      const sp = list[0].sp, form = list[0].form;
+      if ((form === 'fish' || form === 'shark') && list.length >= BATCH_MIN) {
+        const b = new SchoolBatch(sp, list);
+        list.forEach((e, i) => {
+          if (e.obj && !e.obj.proxy) { this.root.remove(e.obj.group); e.obj.dispose(); }
+          if (!e.obj?.proxy) e.obj = batchProxy();
+          e.batch = b; e.index = i;
+        });
+        this.root.add(b.group);
+        this.batches.set(id, b);
+      } else {
+        for (const e of list) {
+          if (e.obj && !e.obj.proxy) continue;
+          e.obj = new Creature(sp);
+          e.batch = null;
+          for (const p of e.obj.pickables) p.userData.entity = e;
+          this.root.add(e.obj.group);
+        }
+      }
+    }
   }
 
   spawn(sp) {
@@ -104,9 +136,7 @@ export class World3D {
     const V = this.speed(e) * 0.5;
     e.vx = e.h.x * V; e.vz = e.h.z * V;
     this.pickTarget(e);
-    e.obj = new Creature(sp);
-    for (const p of e.obj.pickables) p.userData.entity = e;
-    this.root.add(e.obj.group);
+    e.obj = null; // created in buildRenderObjects()
     return e;
   }
 
@@ -166,6 +196,17 @@ export class World3D {
     let cx = 0, cy = 0, cz = 0;
     for (const e of m) { cx += e.x; cy += e.y; cz += e.z; }
     g.cx = cx / m.length; g.cy = cy / m.length; g.cz = cz / m.length;
+    // spatial hash so schools of hundreds only look at nearby neighbours
+    if (m.length > 40) {
+      const cell = m[0].L * (m[0].sp.social === 'shoal' ? 4 : 3);
+      const grid = g.grid || (g.grid = new Map());
+      grid.clear();
+      for (const e of m) {
+        const k = cellKey(Math.floor(e.x / cell), Math.floor(e.y / cell), Math.floor(e.z / cell));
+        let a = grid.get(k); if (!a) grid.set(k, a = []); a.push(e);
+      }
+      g.cell = cell;
+    } else g.grid = null;
     g.timer -= dt;
     const near = Math.hypot(g.tx - g.cx, (g.ty - g.cy) * 1.5, g.tz - g.cz) < this.dims.W * 0.08;
     if (g.timer <= 0 || near) {
@@ -208,11 +249,17 @@ export class World3D {
     }
     e.x += e.vx * dt; e.y += e.vy * dt; e.z += e.vz * dt;
     const xl = this.xLim(e.z) + e.L * 0.2;
-    if (e.x < -xl) { e.x = -xl; e.vx = Math.abs(e.vx) * 0.4; }
-    if (e.x > xl) { e.x = xl; e.vx = -Math.abs(e.vx) * 0.4; }
     const zl = D / 2 - e.L * 0.3;
-    if (e.z < -zl) { e.z = -zl; e.vz = Math.abs(e.vz) * 0.4; }
-    if (e.z > zl) { e.z = zl; e.vz = -Math.abs(e.vz) * 0.4; }
+    if (this.control.active && this.control.entity === e) {
+      // the viewer slides along the glass instead of bouncing off it
+      if (Math.abs(e.x) > xl) { e.x = Math.sign(e.x) * xl; e.vx = 0; }
+      if (Math.abs(e.z) > zl) { e.z = Math.sign(e.z) * zl; e.vz = 0; }
+    } else {
+      if (e.x < -xl) { e.x = -xl; e.vx = Math.abs(e.vx) * 0.4; }
+      if (e.x > xl) { e.x = xl; e.vx = -Math.abs(e.vx) * 0.4; }
+      if (e.z < -zl) { e.z = -zl; e.vz = Math.abs(e.vz) * 0.4; }
+      if (e.z > zl) { e.z = zl; e.vz = -Math.abs(e.vz) * 0.4; }
+    }
     e.y = clamp(e.y, 0.003, H * 0.985);
   }
 
@@ -223,12 +270,13 @@ export class World3D {
     if (e.form === 'jelly') return;
     if (e.behavior !== 'burrow' && e.behavior !== 'lurk') {
       if (s > V * 0.04) {
-        const turn = (e.L > this.dims.W * 0.15 ? 1.3 : 2.8) * (e.form === 'seahorse' ? 0.5 : 1);
+        const driven = this.control.active && this.control.entity === e;
+        const turn = driven ? 9 : (e.L > this.dims.W * 0.15 ? 1.3 : 2.8) * (e.form === 'seahorse' ? 0.5 : 1);
         const k = Math.min(1, dt * turn);
         const prevYaw = e.yaw;
         e.h.x += (e.vx / s - e.h.x) * k; e.h.y += (e.vy / s - e.h.y) * k; e.h.z += (e.vz / s - e.h.z) * k;
         e.h.normalize();
-        const maxPitch = e.form === 'eel' ? 0.8 : e.form === 'seahorse' ? 0.15 : 0.55;
+        const maxPitch = driven ? 0.92 : e.form === 'eel' ? 0.8 : e.form === 'seahorse' ? 0.15 : 0.55;
         e.h.y = clamp(e.h.y, -maxPitch, maxPitch);
         const yaw = Math.atan2(-e.h.z, e.h.x);
         let dy = yaw - prevYaw; if (dy > Math.PI) dy -= TAU; if (dy < -Math.PI) dy += TAU;
@@ -248,7 +296,17 @@ export class World3D {
 
   /** Re-place the 3D objects from simulation state. */
   syncObjects(glow) {
-    for (const e of this.entities) e.obj.sync(e, this.t, glow);
+    for (const e of this.entities) if (e.obj && !e.obj.proxy) e.obj.sync(e, this.t, glow);
+    for (const b of this.batches.values()) b.sync();
+  }
+}
+
+const cellKey = (x, y, z) => ((x * 73856093) ^ (y * 19349663) ^ (z * 83492791)) | 0;
+function* neighbours(g, e) {
+  const c = g.cell, ix = Math.floor(e.x / c), iy = Math.floor(e.y / c), iz = Math.floor(e.z / c);
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) for (let dz = -1; dz <= 1; dz++) {
+    const a = g.grid.get(cellKey(ix + dx, iy + dy, iz + dz));
+    if (a) yield* a;
   }
 }
 
@@ -313,8 +371,11 @@ export const BEHAVIORS = {
     const ball = e.sp.social === 'baitball', loose = e.sp.social === 'shoal';
     let sx = 0, sy = 0, sz = 0, ax = 0, ay = 0, az = 0, cx = 0, cy = 0, cz = 0, n = 0;
     const R = e.L * (loose ? 4 : 3), R2 = R * R, sepR = e.L * (loose ? 1.4 : 0.95);
-    for (const o of g.members) {
+    let seen = 0;
+    const near = g.grid ? neighbours(g, e) : g.members;
+    for (const o of near) {
       if (o === e) continue;
+      if (++seen > 40) break;
       const dx = o.x - e.x, dy = o.y - e.y, dz = o.z - e.z;
       const d2 = dx * dx + dy * dy + dz * dz;
       if (d2 > R2) continue;
@@ -326,10 +387,12 @@ export const BEHAVIORS = {
       const rx = e.x - g.cx, rz = e.z - g.cz, ry = e.y - g.cy;
       const rad = Math.hypot(rx, rz) || 1;
       const R0 = Math.sqrt(g.members.length) * e.L * 0.42;
-      const pull = (R0 - rad) / R0;
+      const myR = R0 * Math.sqrt(0.08 + ((e.seed >> 5) % 97) / 105); // own orbit radius: a filled ball, not a ring
+      const pull = (myR - rad) / R0;
       dvx = (-rz / rad + rx / rad * pull * 1.2) * V * 1.1;
       dvz = (rx / rad + rz / rad * pull * 1.2) * V * 1.1;
-      dvy = (-ry / (R0 * 0.9)) * V * 0.6;
+      const layer = (((e.seed >> 2) % 11) / 10 - 0.5) * R0 * 1.3; // each fish keeps its own height, so the ball is round
+      dvy = ((g.cy + layer - e.y) / R0) * V * 0.9;
       const [gx, gy, gz] = toward({ x: g.cx, y: g.cy, z: g.cz, L: e.L }, g.tx, g.ty, g.tz, V * 0.25);
       dvx += gx + sx * V * 1.5; dvy += gy + sy * V * 1.5; dvz += gz + sz * V * 1.5;
     } else {
@@ -493,21 +556,36 @@ export const BEHAVIORS = {
     e.dragZ = (e.dragZ || 0) + (clamp(e.vz / e.L * 0.5, -0.3, 0.3) - (e.dragZ || 0)) * k;
   },
 
-  /** The viewer is steering: arrow keys / WASD turn, Shift (or Space) sprints. */
+  /**
+   * The viewer is driving. Controls (see ui.js): turn with arrows / A D / mouse, W swims faster,
+   * S slows to a hover, Shift sprints, Space rises, C sinks.
+   */
   player(w, e, dt) {
     const c = w.control;
-    const V = w.speed(e) * (1.2 + c.boost * 1.8);
+    const base = w.speed(e);
+    if (c.for !== e) {
+      c.for = e;
+      c.heading = Math.atan2(-e.h.z, e.h.x);
+      c.climb = Math.asin(clamp(e.h.y, -1, 1));
+      c.speed = Math.max(base * 0.8, Math.hypot(e.vx, e.vy, e.vz));
+    }
+    c.heading += c.yaw * 1.9 * dt + (c.mouseX || 0);
+    c.climb = clamp(c.climb + c.pitch * 1.25 * dt + (c.mouseY || 0), -1.05, 1.05);
+    c.mouseX = c.mouseY = 0;
+    c.climb += (0 - c.climb) * Math.min(1, dt * (c.pitch || c.mouseActive ? 0 : 0.6)); // level out when you let go
+    const target = base * (c.brake ? 0.12 : 1) * (1 + (c.fast ? 1.2 : 0) + (c.boost ? 2.6 : 0));
+    c.speed += (target - c.speed) * Math.min(1, dt * 2.2);
     if (e.form === 'jelly') {
-      e.pulse = (e.pulse + dt * (0.6 + c.boost)) % 1; e.pulseC = pulseCurve(e.pulse);
-      e.vx += -c.yaw * V * dt * 2; e.vy += (c.pitch + 0.3) * V * dt * 2; e.vz *= 0.98;
-      e.vx *= 0.97; e.vy *= 0.97;
+      e.pulse = (e.pulse + dt * (0.5 + (c.fast || c.boost ? 0.7 : 0))) % 1; e.pulseC = pulseCurve(e.pulse);
+      e.pitch += ((-c.yaw * 0.35) - e.pitch) * Math.min(1, dt * 2);
+      e.vx += -c.yaw * base * dt * 1.5; e.vy += ((c.rise || 0) + c.pitch + (c.fast ? 0.6 : 0)) * base * dt * 1.5 - base * 0.05 * dt;
+      e.vx *= 0.98; e.vy *= 0.98; e.vz *= 0.95;
       w.integrate(e, dt);
       return;
     }
-    const yaw = Math.atan2(-e.h.z, e.h.x) + c.yaw * 1.7 * dt;
-    const pitch = clamp(Math.asin(clamp(e.h.y, -1, 1)) + c.pitch * 1.1 * dt, -0.7, 0.7);
-    const dir = new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.sin(yaw) * Math.cos(pitch));
-    w.steer(e, dir.x * V, dir.y * V, dir.z * V, dt, 3);
+    const dir = new THREE.Vector3(Math.cos(c.heading) * Math.cos(c.climb), Math.sin(c.climb), -Math.sin(c.heading) * Math.cos(c.climb));
+    const rise = (c.rise || 0) * base * 1.1;
+    w.steer(e, dir.x * c.speed, dir.y * c.speed + rise, dir.z * c.speed, dt, 6);
     void UP;
   },
 };

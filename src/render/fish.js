@@ -807,7 +807,7 @@ export function drawFishTail(ctx, sp, live, phase, amp, detail, unitPx) {
     ctx.clip();
     if (live.tailEdge) {
       ctx.strokeStyle = rgba(live.tailEdge, a);
-      ctx.lineWidth = l * 0.16;
+      ctx.lineWidth = l * 0.07;
       ctx.stroke();
     }
     ctx.strokeStyle = rgba(shade(live.tail, -0.45), 0.3 * a);

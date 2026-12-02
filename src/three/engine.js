@@ -400,7 +400,8 @@ export class Engine {
         near = Math.max(0.0005, e.L * 0.04);
         e.obj.group.visible = false;
       } else {
-        pos.copy(base).addScaledVector(h, -e.L * 2.4).addScaledVector(up, e.L * 0.75);
+        const zoom = R.chaseZoom || 1;
+        pos.copy(base).addScaledVector(h, -e.L * 2.4 * zoom).addScaledVector(up, e.L * 0.75 * zoom);
         look.copy(base).addScaledVector(h, e.L * 1.2);
         fov = 58;
         near = Math.max(0.001, e.L * 0.05);
@@ -438,7 +439,8 @@ export class Engine {
     this.rig.mode = mode;
     this.rig.blend = 0;
     this.world.control.entity = entity;
-    this.world.control.active = false;
+    this.world.control.active = true; // you drive; autopilot is one key (P) away
+    this.world.control.for = null;
   }
 
   exitRide() {
@@ -460,9 +462,14 @@ export class Engine {
   pickAnimal(clientX, clientY) {
     this.raycaster.setFromCamera(this.ndc(clientX, clientY), this.camera);
     const list = [];
-    for (const e of this.world.entities) if (e.obj.group.visible) list.push(...e.obj.pickables);
+    for (const e of this.world.entities) if (e.obj && !e.obj.proxy && e.obj.group.visible) list.push(...e.obj.pickables);
+    for (const b of this.world.batches.values()) { b.body.boundingSphere = null; list.push(b.body); } // schools move: refresh bounds
     const hit = this.raycaster.intersectObjects(list, false)[0];
-    if (hit) return hit.object.userData.entity;
+    if (hit) {
+      const b = hit.object.userData.batch;
+      const e = b ? b.members[hit.instanceId] : hit.object.userData.entity;
+      if (e && e.obj.group.visible) return e;
+    }
     // forgiving: nearest animal to the ray within a few body lengths
     let best = null, bd = Infinity;
     const ray = this.raycaster.ray, p = new THREE.Vector3();

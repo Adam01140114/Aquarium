@@ -116,15 +116,15 @@ function fishAssets(sp) {
   return { tex, body, fin: finSheet(ext), pect, ext, alpha: s.body.alpha, shark: s.shark };
 }
 
-function fishMaterials(a, sp) {
-  const silver = /sardine|tuna|trevally|barracuda|salmon|arowana|tarpon|hatchet|herring|mackerel/i.test(sp.name + sp.family);
+function fishMaterials(a, sp, bend = 'fish') {
+  const silver = /sardine|anchov|tuna|trevally|barracuda|salmon|arowana|tarpon|hatchet|herring|mackerel/i.test(sp.name + sp.family);
   const body = enhance(new THREE.MeshStandardMaterial({
     map: a.tex, roughness: silver ? 0.28 : a.shark ? 0.62 : 0.42, metalness: silver ? 0.25 : 0.04,
     transparent: a.alpha < 1, opacity: a.alpha < 1 ? 0.55 + a.alpha * 0.45 : 1, side: a.alpha < 1 ? THREE.DoubleSide : THREE.FrontSide,
-  }), { bend: 'fish' });
+  }), { bend });
   const fin = enhance(new THREE.MeshStandardMaterial({
     map: a.tex, transparent: true, alphaTest: 0.04, side: THREE.DoubleSide, depthWrite: false, roughness: 0.55,
-  }), { bend: 'fish' });
+  }), { bend });
   return { body, fin };
 }
 
@@ -471,6 +471,63 @@ export class Creature {
 
   dispose() { for (const m of this.materials) m.dispose(); }
 }
+
+// ── big schools: one instanced batch per species ───────────────────────────
+
+const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, 'YZX'), _p = new THREE.Vector3(), _s = new THREE.Vector3();
+
+/**
+ * Hundreds of fish of one species drawn in two draw calls (body + fins). Each instance carries
+ * its own swim phase/amplitude in the `aBend` attribute, so the whole school still swims.
+ */
+export class SchoolBatch {
+  constructor(sp, members) {
+    this.sp = sp;
+    this.members = members;
+    const n = members.length;
+    const a = assets(sp, fishAssets);
+    const m = fishMaterials(a, sp, 'inst');
+    this.materials = [m.body, m.fin];
+    this.bend = new THREE.InstancedBufferAttribute(new Float32Array(n * 2), 2);
+    this.bend.setUsage(THREE.DynamicDrawUsage);
+    const gb = a.body.clone(), gf = a.fin.clone();
+    gb.setAttribute('aBend', this.bend);
+    gf.setAttribute('aBend', this.bend);
+    this.geos = [gb, gf];
+    this.body = new THREE.InstancedMesh(gb, m.body, n);
+    this.fin = new THREE.InstancedMesh(gf, m.fin, n);
+    for (const im of [this.body, this.fin]) { im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.frustumCulled = false; }
+    this.body.castShadow = true;
+    this.fin.renderOrder = 1;
+    this.body.userData.batch = this;
+    this.group = new THREE.Group();
+    this.group.add(this.body, this.fin);
+  }
+
+  sync() {
+    const arr = this.bend.array;
+    for (let i = 0; i < this.members.length; i++) {
+      const e = this.members[i];
+      _p.set(e.x, e.y, e.z);
+      _e.set(e.roll || 0, e.yaw || 0, e.pitch || 0, 'YZX');
+      _q.setFromEuler(_e);
+      _s.setScalar(e.obj.group.visible ? e.L : 0);
+      _m.compose(_p, _q, _s);
+      this.body.setMatrixAt(i, _m);
+      this.fin.setMatrixAt(i, _m);
+      arr[i * 2] = e.phase;
+      arr[i * 2 + 1] = e.amp;
+    }
+    this.body.instanceMatrix.needsUpdate = true;
+    this.fin.instanceMatrix.needsUpdate = true;
+    this.bend.needsUpdate = true;
+  }
+
+  dispose() { for (const m of this.materials) m.dispose(); for (const g of this.geos) g.dispose(); }
+}
+
+/** Stand-in render object for a fish that lives in a SchoolBatch. */
+export const batchProxy = () => ({ proxy: true, group: { visible: true }, pickables: [], sync() {}, dispose() {} });
 
 /** Approximate total length (in body lengths) — used for camera framing. */
 export const creatureReach = (sp) => (formOf(sp) === 'jelly' ? 2 : 1.4);

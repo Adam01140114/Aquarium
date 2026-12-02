@@ -460,4 +460,16 @@ export default [
     ],
     fact: 'It was the first fish found to be fully warm-blooded, circulating heated blood through its body.',
   },
+  {
+    id: 'northern-anchovy', name: 'Northern Anchovy', sci: 'Engraulis mordax', group: 'ocean', family: 'Anchovy',
+    water: 'salt', region: 'Pacific coast of North America', sizeCm: 15, zone: 'mid', social: 'baitball', count: [150, 300], speed: 1.4,
+    body: { depth: 0.17, peak: 0.55, nose: 0.35, peduncle: 0.16, taper: 0.8, noseY: -0.05, eye: 0.042, eyeT: 0.86, eyeY: -0.1, mouth: 'down', scales: 0.3 },
+    colors: { back: '#3f6f86', side: '#c9d5da', belly: '#f2f5f6', fin: '#c8d2d6', eye: '#1b2124' },
+    dorsal: { from: 0.42, to: 0.55, h: 0.08, shape: 'pointed', ext: 0.03, alpha: 0.6 },
+    anal: { from: 0.12, to: 0.22, h: 0.05, shape: 'pointed', alpha: 0.6 },
+    pelvic: { at: 0.45, len: 0.06 }, pectoral: { len: 0.1 },
+    tail: { type: 'forked', size: 0.26, spread: 1, alpha: 0.7 },
+    pattern: [{ type: 'stripe', y: -0.05, w: 0.14, from: 0.08, to: 0.85, color: '#e8eef2', alpha: 0.85 }],
+    fact: 'Anchovies form vast, flashing schools that are food for sharks, seabirds and whales alike.',
+  },
 ];

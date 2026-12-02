@@ -120,9 +120,15 @@ function onKey(e) {
   if (e.target.matches('input, textarea, select')) { if (e.key === 'Escape') e.target.blur(); return; }
   const k = e.key.toLowerCase();
   if (riding() && !$('.modal') && !panelOpen()) {
-    if (['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'w', 'a', 's', 'd', 'shift'].includes(k)) { keys.add(k); e.preventDefault(); return; }
+    if (DRIVE_KEYS.includes(k)) {
+      keys.add(k);
+      e.preventDefault();
+      if (!app.world.control.active && k !== 'shift' && k !== 'control') setDriving(true); // touching the controls takes over
+      return;
+    }
     if (k === 'escape') { stopRide(); return; }
-    if (k === 'v' || k === 'c') { toggleView(); return; }
+    if (k === 'v') { toggleView(); return; }
+    if (k === 'p') { setDriving(!app.world.control.active); return; }
     if (k === ']' || k === 'tab' || k === 'n') { e.preventDefault(); cycleRide(e.shiftKey ? -1 : 1); return; }
     if (k === '[' || k === 'b') { cycleRide(-1); return; }
   }
@@ -184,9 +190,9 @@ function lifeTab() {
   for (const f of s.fish) {
     const sp = getSpecies(f.id);
     if (!sp) continue;
-    const input = h('input', { type: 'number', min: 0, max: 300, value: f.count, 'aria-label': `${sp.name} count` });
+    const input = h('input', { type: 'number', min: 0, max: 1000, value: f.count, 'aria-label': `${sp.name} count` });
     const set = (n) => {
-      n = clamp(Math.round(n) || 0, 0, 300);
+      n = clamp(Math.round(n) || 0, 0, 1000);
       input.value = n;
       commit((st) => { const x = st.fish.find((y) => y.id === f.id); if (x) x.count = n; }, 'fish');
       $('.p-sub').textContent = `${app.state.fish.reduce((a, y) => a + y.count, 0)} animals · ${app.state.fish.length} species · ${THEMES[app.state.theme].label}`;
@@ -394,8 +400,10 @@ function displayTab() {
         h('kbd', null, 'S'), 'Open or close these settings',
         h('kbd', null, 'F'), 'Full screen',
         h('kbd', null, 'Click'), 'Ride any animal (or press R)',
-        h('kbd', null, 'WASD'), 'Steer while riding · Shift to sprint',
-        h('kbd', null, 'V'), 'Point of view / follow from behind',
+        h('kbd', null, 'Arrows'), 'Steer while riding (or click to steer with the mouse)',
+        h('kbd', null, 'W S'), 'Swim faster / slower · Shift sprint · Space up · C down',
+        h('kbd', null, 'V'), '1st person / 3rd person',
+        h('kbd', null, 'P'), 'Autopilot on / off',
         h('kbd', null, 'I'), 'Show a placard now',
         h('kbd', null, '[ ]'), 'Previous / next tank (or animal while riding)',
         h('kbd', null, 'Esc'), 'Close')),
@@ -458,7 +466,7 @@ function openCatalog(focusId) {
     drawThumb(big, sp, { pad: 0.1 });
     const current = app.state.fish.find((f) => f.id === sp.id);
     const def = sp.count ? Math.round((sp.count[0] + sp.count[1]) / 2) : 1;
-    const count = h('input', { type: 'number', min: 1, max: 300, value: def, 'aria-label': 'How many' });
+    const count = h('input', { type: 'number', min: 1, max: 1000, value: def, 'aria-label': 'How many' });
     const tankWater = new Set(app.state.fish.map((f) => getSpecies(f.id)?.water).filter(Boolean));
     const mismatch = tankWater.size && !tankWater.has(sp.water) && !(sp.water === 'brackish');
     detail.replaceChildren(...[
@@ -476,7 +484,7 @@ function openCatalog(focusId) {
       h('div.row', { style: { marginTop: '6px' } },
         h('div.stepper', null, h('button', { type: 'button', onclick: () => { count.value = Math.max(1, +count.value - 1); } }, '−'), count, h('button', { type: 'button', onclick: () => { count.value = +count.value + 1; } }, '+')),
         h('button.btn.primary', { type: 'button', style: { flex: 1 }, onclick: () => {
-          const n = clamp(Math.round(count.valueAsNumber) || 1, 1, 300);
+          const n = clamp(Math.round(count.valueAsNumber) || 1, 1, 1000);
           commit((st) => { const f = st.fish.find((x) => x.id === sp.id); if (f) f.count += n; else st.fish.push({ id: sp.id, count: n }); }, 'fish');
           toast(`Added ${n} ${sp.name}`);
           renderGrid(); renderDetail();
@@ -729,7 +737,7 @@ function initDrag() {
       return;
     }
     // a click (not a drag) on an animal: ride it
-    if (down && ev && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < 6 && performance.now() - down.t < 500 && !document.body.classList.contains('scape-edit')) {
+    if (!riding() && down && ev && Math.hypot(ev.clientX - down.x, ev.clientY - down.y) < 6 && performance.now() - down.t < 500 && !document.body.classList.contains('scape-edit')) {
       const e = app.engine.pickAnimal(ev.clientX, ev.clientY);
       if (e) startRide(e);
     }
@@ -750,30 +758,40 @@ let lastHover = 0;
 
 const riding = () => app.engine.rig.mode !== 'gallery' && !!app.engine.rig.target;
 const keys = new Set();
-let lastSteer = 0;
 
 function startRide(e, mode) {
   closePanel();
   closeModal();
   app.engine.ride(e, mode || app.engine.rig.lastMode || 'ride');
   $('#ride').hidden = false;
-  updateRideLabel();
+  updateRideBar();
   showPlacardFor(e.sp);
 }
 
 function stopRide() {
+  if (document.pointerLockElement) document.exitPointerLock();
   app.engine.exitRide();
   $('#ride').hidden = true;
   keys.clear();
   hidePlacard();
 }
 
-function toggleView() {
+function setView(m) {
   if (!riding()) return;
-  const m = app.engine.rig.mode === 'ride' ? 'chase' : 'ride';
   app.engine.rig.lastMode = m;
+  const keepDriving = app.world.control.active;
   app.engine.ride(app.engine.rig.target, m);
-  updateRideLabel();
+  app.world.control.active = keepDriving;
+  updateRideBar();
+}
+const toggleView = () => setView(app.engine.rig.mode === 'ride' ? 'chase' : 'ride');
+
+function setDriving(on) {
+  const c = app.world.control;
+  c.active = on;
+  c.for = null; // re-read the fish's current heading next frame
+  if (!on && document.pointerLockElement) document.exitPointerLock();
+  updateRideBar();
 }
 
 function cycleRide(dir) {
@@ -785,26 +803,34 @@ function cycleRide(dir) {
   const si = cur ? species.indexOf(cur.sp.id) : -1;
   const next = species[(si + dir + species.length) % species.length];
   const pool = list.filter((x) => x.sp.id === next);
+  const driving = app.world.control.active;
   startRide(pool[Math.floor(Math.random() * pool.length)]);
+  setDriving(driving);
 }
 
-function updateRideLabel() {
+function updateRideBar() {
   const e = app.engine.rig.target;
   if (!e) return;
-  $('#ride-name').replaceChildren(e.sp.name, h('em', null, app.engine.rig.mode === 'ride' ? 'point of view' : 'following'));
+  $('#ride-name').textContent = e.sp.name;
+  for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === app.engine.rig.mode));
+  const you = app.world.control.active;
+  for (const b of document.querySelectorAll('[data-drive]')) b.setAttribute('aria-pressed', String((b.dataset.drive === 'you') === you));
 }
+
+const DRIVE_KEYS = ['arrowleft', 'arrowright', 'arrowup', 'arrowdown', 'a', 'd', 'w', 's', 'shift', ' ', 'c', 'control'];
 
 function steerTick() {
   if (riding()) {
     const c = app.world.control;
-    const L = keys.has('arrowleft') || keys.has('a'), R = keys.has('arrowright') || keys.has('d');
-    const U = keys.has('arrowup') || keys.has('w'), D = keys.has('arrowdown') || keys.has('s');
-    c.yaw = (L ? 1 : 0) - (R ? 1 : 0);
-    c.pitch = (U ? 1 : 0) - (D ? 1 : 0);
-    c.boost = keys.has('shift') ? 1 : 0;
-    if (L || R || U || D || c.boost) { lastSteer = performance.now(); c.active = true; }
-    else if (c.active && performance.now() - lastSteer > 4000) c.active = false; // hand back to autopilot
-  } else if ($('#ride') && !$('#ride').hidden) {
+    const has = (...k) => k.some((x) => keys.has(x));
+    c.yaw = (has('arrowleft', 'a') ? 1 : 0) - (has('arrowright', 'd') ? 1 : 0);
+    c.pitch = (has('arrowup') ? 1 : 0) - (has('arrowdown') ? 1 : 0);
+    c.fast = has('w');
+    c.brake = has('s');
+    c.boost = has('shift');
+    c.rise = (has(' ') ? 1 : 0) - (has('c', 'control') ? 1 : 0);
+    c.mouseActive = !!document.pointerLockElement;
+  } else if (!$('#ride').hidden) {
     $('#ride').hidden = true;
   }
   requestAnimationFrame(steerTick);
@@ -819,6 +845,38 @@ function showPlacardFor(sp) {
   el.classList.add('show');
 }
 
+function initRideControls() {
+  const canvas = $('#tank');
+  // mouse steering: click the view while riding to grab the mouse, Esc lets go
+  canvas.addEventListener('click', () => {
+    if (!riding() || document.pointerLockElement) return;
+    if (!app.world.control.active) setDriving(true);
+    canvas.requestPointerLock?.();
+  });
+  document.addEventListener('pointerlockchange', () => document.body.classList.toggle('pointer-locked', !!document.pointerLockElement));
+  document.addEventListener('mousemove', (ev) => {
+    if (!riding() || document.pointerLockElement !== canvas) return;
+    const c = app.world.control;
+    c.mouseX = (c.mouseX || 0) - ev.movementX * 0.0024;
+    c.mouseY = (c.mouseY || 0) - ev.movementY * 0.0024;
+  });
+  canvas.addEventListener('wheel', (ev) => {
+    if (!riding()) return;
+    const R = app.engine.rig;
+    R.chaseZoom = clamp((R.chaseZoom || 1) * (1 + Math.sign(ev.deltaY) * 0.1), 0.6, 3);
+    if (R.mode === 'ride' && ev.deltaY > 0) setView('chase'); // scrolling out from the eyes steps back to 3rd person
+  }, { passive: true });
+  for (const b of document.querySelectorAll('[data-view]')) b.addEventListener('click', () => setView(b.dataset.view));
+  for (const b of document.querySelectorAll('[data-drive]')) b.addEventListener('click', () => setDriving(b.dataset.drive === 'you'));
+  $('#ride-exit').addEventListener('click', stopRide);
+  $('#ride-next').addEventListener('click', () => cycleRide(1));
+  $('#ride-prev').addEventListener('click', () => cycleRide(-1));
+  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
+  window.addEventListener('blur', () => keys.clear());
+  requestAnimationFrame(steerTick);
+}
+
+
 // ── init ──────────────────────────────────────────────────────────────────
 
 export function initUI(a, o) {
@@ -827,16 +885,11 @@ export function initUI(a, o) {
   $('#btn-fs').addEventListener('click', toggleFullscreen);
   for (const ev of ['pointermove', 'pointerdown', 'wheel', 'touchstart']) window.addEventListener(ev, wake, { passive: true });
   window.addEventListener('keydown', onKey);
-  window.addEventListener('keyup', (e) => keys.delete(e.key.toLowerCase()));
-  window.addEventListener('blur', () => keys.clear());
-  $('#ride-exit').addEventListener('click', stopRide);
-  $('#ride-next').addEventListener('click', () => cycleRide(1));
-  $('#ride-prev').addEventListener('click', () => cycleRide(-1));
-  $('#ride-view').addEventListener('click', toggleView);
-  requestAnimationFrame(steerTick);
+  initRideControls();
   app.onChange((what) => {
     if (!selfChange && panelOpen()) renderPanel();
     if ((what === 'all' || what === 'fish') && !riding()) $('#ride').hidden = true;
+    if (what === 'all' && !riding()) $('#placard').classList.remove('show');
     if (what === 'all' || what === 'display') updateClock();
   });
   initDrag();
